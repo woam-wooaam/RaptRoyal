@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "RaptRoyal"
-include ':app'
+include ':core', ':app', ':desktop'

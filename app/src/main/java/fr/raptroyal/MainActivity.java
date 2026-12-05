@@ -23,6 +23,7 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.util.List;
 
+import fr.raptroyal.game.GameMap;
 import fr.raptroyal.net.LanDiscovery;
 import fr.raptroyal.net.Net;
 
@@ -32,8 +33,9 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private EditText nameEdit;
-    private Button botsBtn;
-    private int teamSize;
+    private Button botsBtn, mapBtn;
+    private int teamSize, mapIdx;
+    private final String[] mapNames = new String[GameMap.BUILT_IN.length];
     private float dp;
     private UpdateManager updater;
 
@@ -43,6 +45,14 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("rapt", MODE_PRIVATE);
         updater = new UpdateManager(this);
         teamSize = prefs.getInt("teamSize", 4);
+        mapIdx = Math.max(0, Math.min(GameMap.BUILT_IN.length - 1, prefs.getInt("map", 0)));
+        for (int i = 0; i < mapNames.length; i++) {
+            try {
+                mapNames[i] = GameMap.load(GameMap.BUILT_IN[i]).name;
+            } catch (RuntimeException e) {
+                mapNames[i] = GameMap.BUILT_IN[i];
+            }
+        }
         dp = getResources().getDisplayMetrics().density;
 
         ScrollView scroll = new ScrollView(this);
@@ -86,6 +96,13 @@ public class MainActivity extends Activity {
         });
         updateBotsLabel();
         col.addView(botsBtn);
+        mapBtn = button("", v -> {
+            mapIdx = (mapIdx + 1) % GameMap.BUILT_IN.length;
+            prefs.edit().putInt("map", mapIdx).apply();
+            updateMapLabel();
+        });
+        updateMapLabel();
+        col.addView(mapBtn);
         col.addView(button("⬇  Mises à jour", v -> updater.checkOnline(false)));
         col.addView(button("❓  Comment jouer", v -> showHelp()));
 
@@ -126,6 +143,10 @@ public class MainActivity extends Activity {
         botsBtn.setText("👥  Joueurs par équipe (complétés par des bots) : " + teamSize);
     }
 
+    private void updateMapLabel() {
+        mapBtn.setText("🗺  Carte : " + mapNames[mapIdx]);
+    }
+
     private String playerName() {
         String n = nameEdit.getText().toString().trim();
         if (n.isEmpty()) n = "Joueur";
@@ -139,6 +160,7 @@ public class MainActivity extends Activity {
         i.putExtra(GameActivity.EXTRA_MODE, mode);
         i.putExtra(GameActivity.EXTRA_NAME, playerName());
         i.putExtra(GameActivity.EXTRA_TEAM_SIZE, teamSize);
+        i.putExtra(GameActivity.EXTRA_MAP, GameMap.BUILT_IN[mapIdx]);
         if (ip != null) {
             i.putExtra(GameActivity.EXTRA_IP, ip);
             i.putExtra(GameActivity.EXTRA_PORT, port);
@@ -195,7 +217,8 @@ public class MainActivity extends Activity {
                         Button b = new Button(MainActivity.this);
                         b.setAllCaps(false);
                         boolean same = hi.versionCode == BuildConfig.VERSION_CODE && hi.protocol == Net.PROTOCOL;
-                        b.setText("Partie de " + hi.name + " · " + hi.players + "/" + hi.max + " joueurs · v" + hi.versionName
+                        b.setText("Partie de " + hi.name + (hi.mapName.isEmpty() ? "" : " · " + hi.mapName)
+                                + " · " + hi.players + "/" + hi.max + " joueurs · v" + hi.versionName
                                 + (same ? "" : hi.versionCode > BuildConfig.VERSION_CODE ? "  (plus récente : MAJ proposée)" : "  (version plus ancienne)"));
                         b.setOnClickListener(v -> {
                             d.dismiss();
@@ -265,6 +288,9 @@ public class MainActivity extends Activity {
                         + "La porte ennemie bloque l'entrée : détruisez-la ! Une porte détruite reste ouverte "
                         + "tant qu'un ouvrier ne l'a pas entièrement réparée.\n\n"
                         + "Si votre roi tombe par terre, touchez-le pour le renvoyer au château.\n\n"
+                        + "RELIEF : on ne grimpe pas une falaise, il faut passer par les pentes. Tirer depuis "
+                        + "les hauteurs porte plus loin, et les collines bloquent les tirs venus d'en bas. "
+                        + "L'eau peu profonde ralentit, l'eau profonde ne se traverse que par les ponts.\n\n"
                         + "LAN : tous les appareils sur le même Wi-Fi (ou sur le point d'accès de l'hôte). "
                         + "Si un joueur a une version plus ancienne, il peut télécharger celle de l'hôte directement.")
                 .setPositiveButton("OK", null)

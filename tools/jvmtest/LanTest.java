@@ -23,7 +23,7 @@ public class LanTest {
         boolean discOk = true;
         try { disc.start(); } catch (IOException e) { discOk = false; System.out.println("  (découverte UDP indisponible ici : " + e + ")"); }
 
-        HostSession host = new HostSession("Hôte", 4, apk, 7, "1.0.7");
+        HostSession host = new HostSession("Hôte", 4, GameMap.load("lac"), apk, 7, "1.0.7");
         ClientSession c1 = new ClientSession("127.0.0.1", Net.GAME_PORT, "Alice", 7);
         ClientSession c2 = new ClientSession("127.0.0.1", Net.GAME_PORT, "Bob", 7);
         ClientSession old = new ClientSession("127.0.0.1", Net.GAME_PORT, "Vieux", 5);
@@ -37,7 +37,7 @@ public class LanTest {
             c1.update(1 / 60f);
             c2.update(1 / 60f);
             old.update(1 / 60f);
-            Player alice = c1.world().byId(c1.localId());
+            Player alice = c1.world() == null ? null : c1.world().byId(c1.localId());
             if (alice != null && Float.isNaN(startX)) startX = alice.x;
             Thread.sleep(16);
         }
@@ -47,6 +47,7 @@ public class LanTest {
         for (Player p : host.world().players) if (!p.bot) humans++;
         check(humans == 3, "3 humains côté hôte");
         check(c1.world().players.size() == 8 && c2.world().players.size() == 8, "clients reçoivent les 8 joueurs");
+        check(c1.world().map.id.equals("lac") && c1.world().map.name.equals(host.world().map.name), "carte transmise : " + c1.world().map.name);
         Player aliceHost = host.world().byId(c1.localId());
         Player aliceCli = c1.world().byId(c1.localId());
         check(aliceHost != null && aliceHost.input.mx == 1f, "commande d'Alice appliquée par l'hôte (x " + startX + " -> " + (aliceHost == null ? -1 : aliceHost.x) + ")");

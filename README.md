@@ -1,8 +1,25 @@
 # Rapt Royal
 
-Jeu Android de combat en équipes (Rouge contre Bleu). Le but : enlever le **Roi Patate** de l'équipe adverse et le porter jusqu'à son propre trône. On change de classe en marchant sur un chapeau dans son château. Le jeu se joue en solo contre des bots ou à plusieurs en **LAN via le Wi-Fi**, et il intègre un **système de mise à jour**.
+Jeu Android en 3D de combat en équipes (Rouge contre Bleu). Le but : enlever le **Roi Patate** de l'équipe adverse et le porter jusqu'à son propre trône. On change de classe en marchant sur un chapeau dans son château. Le jeu se joue en solo contre des bots ou à plusieurs en **LAN via le Wi-Fi**, et il intègre un **système de mise à jour**.
 
-Les personnages, les graphismes et le nom sont originaux : tout est dessiné en code, sans aucune image externe.
+Les personnages, les graphismes et le nom sont originaux : tous les modèles 3D sont construits en code (libGDX), sans aucun fichier externe.
+
+## Cartes et relief
+
+Quatre cartes, au choix dans le menu (l'hôte LAN impose la sienne aux joueurs qui rejoignent) :
+
+| Carte | Particularités |
+|---|---|
+| Vallée de la Rivière | Châteaux sur plateaux, rivière et 3 ponts, collines d'archers |
+| Le Grand Lac | Lac central traversé par une chaussée, étangs |
+| Les Collines | Relief en escalier, colline centrale à 2 niveaux |
+| Les Forteresses | Châteaux perchés, douves et pont-levis, longues rampes |
+
+- On ne grimpe pas une falaise : il faut passer par les **pentes**.
+- Tirer depuis les hauteurs porte plus loin (+15 % par niveau), et le relief arrête les tirs venus d'en bas.
+- L'**eau peu profonde** ralentit ; l'**eau profonde** ne se traverse que par les ponts.
+
+Les cartes sont de simples fichiers texte dans `core/src/main/resources/maps/` (le format est décrit dans `GameMap.java`). Le script `tools/maps/gen_maps.py` les génère, avec une symétrie gauche/droite garantie. Après une modification, lancez `MapTest` pour vérifier que tout reste accessible.
 
 ## Règles
 
@@ -67,19 +84,25 @@ Ligne de commande : `./gradlew assembleRelease -PupdateRepo=pseudo/RaptRoyal -Pv
 ## Architecture
 
 ```
-app/src/main/java/fr/raptroyal/
-  game/   Moteur en Java pur (sans Android) : carte, règles, bots, sérialisation
-  net/    Réseau : découverte UDP, hôte/client TCP, serveur APK, sessions solo/hôte/client
-  *.java  Android : menus, surface de jeu, rendu Canvas, contrôles tactiles, mises à jour
-tools/jvmtest/  Tests exécutables sur un PC (simulation de bots, test LAN complet)
+core/     Moteur partagé
+  game/   Règles, carte à relief, bots, sérialisation (Java pur)
+  net/    Réseau : découverte UDP, hôte/client TCP, serveur APK, sessions
+  scene/  Rendu 3D libGDX : terrain, modèles, caméra
+app/      Android : menus, activité de jeu libGDX, interface tactile, mises à jour
+desktop/  Version ordinateur qui produit des captures d'écran du rendu (CI)
+tools/    Tests JVM, générateur de cartes
 ```
+
+Chaque push sur une branche autre que `main` lance le workflow *Aperçu* : il compile un APK de test et publie des captures du rendu 3D de chaque carte sur la branche `screenshots`.
 
 Les tests se lancent sans Android :
 
 ```
-javac -d out $(find app/src/main/java/fr/raptroyal/game app/src/main/java/fr/raptroyal/net -name '*.java') tools/jvmtest/*.java
-java -cp out SimTest 4 30   # 30 min de partie entre bots
-java -cp out LanTest        # hôte + clients en local, refus de version, APK, découverte
+javac -d out $(find core/src/main/java/fr/raptroyal/game core/src/main/java/fr/raptroyal/net -name '*.java') tools/jvmtest/*.java
+cp -r core/src/main/resources/maps out/
+java -cp out MapTest              # chaque carte : lecture, symétrie, objectifs accessibles
+java -cp out SimTest 4 30 lac     # 30 min de partie entre bots sur une carte
+java -cp out LanTest              # hôte + clients en local, carte transmise, refus de version, APK
 ```
 
 Pour faire évoluer le jeu : toute modification des règles ou du protocole doit incrémenter `Net.PROTOCOL`. Les versions différentes refusent de jouer ensemble, et la mise à jour LAN prend le relais.

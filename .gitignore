@@ -10,3 +10,4 @@ captures/
 *.apk
 signing.txt
 keystore.base64.txt
+app/libs/

@@ -22,7 +22,7 @@ public final class World {
             "Josette", "Raymond", "Simone", "Albert", "Yvette", "Gustave", "Paulette", "Émile", "Ginette",
             "Firmin", "Mauricette", "Hector", "Lucienne"};
 
-    public final GameMap map = new GameMap();
+    public final GameMap map;
     public final List<Player> players = new ArrayList<>();
     public final List<Projectile> projectiles = new ArrayList<>();
     /** Explosions visuelles : {x, y, tempsRestant}. */
@@ -47,7 +47,8 @@ public final class World {
     private final HashMap<Integer, int[]> flowCache = new HashMap<>();
     private int flowCacheTick;
 
-    public World() {
+    public World(GameMap map) {
+        this.map = map;
         for (int t = 0; t < 2; t++) {
             kings[t].homeX = map.kingHomeX[t];
             kings[t].homeY = map.kingHomeY[t];
@@ -195,7 +196,7 @@ public final class World {
         float mx = in.mx, my = in.my;
         float len = (float) Math.sqrt(mx * mx + my * my);
         if (len > 1) { mx /= len; my /= len; len = 1; }
-        float speed = p.cls.speed;
+        float speed = p.cls.speed * map.speedFactor(GameMap.tileOf(p.x), GameMap.tileOf(p.y));
         if (p.carrying >= 0) speed *= carrySpeedFactor(kings[p.carrying].armor);
         if (len > 0.05f) move(p, mx * speed * DT, my * speed * DT);
 
@@ -251,11 +252,13 @@ public final class World {
     }
 
     private void move(Player p, float dx, float dy) {
-        boolean stuck = map.circleBlocked(p.x, p.y, PR, p.team); // ex : porte reconstruite sur soi
+        int fx = GameMap.tileOf(p.x), fy = GameMap.tileOf(p.y);
+        boolean stuck = map.circleBlocked(p.x, p.y, PR, p.team, fx, fy); // ex : porte reconstruite sur soi
         float nx = p.x + dx;
-        if (stuck || !map.circleBlocked(nx, p.y, PR, p.team)) p.x = nx;
+        if (stuck || !map.circleBlocked(nx, p.y, PR, p.team, fx, fy)) p.x = nx;
+        fx = GameMap.tileOf(p.x);
         float ny = p.y + dy;
-        if (stuck || !map.circleBlocked(p.x, ny, PR, p.team)) p.y = ny;
+        if (stuck || !map.circleBlocked(p.x, ny, PR, p.team, fx, fy)) p.y = ny;
         p.x = Math.max(PR, Math.min(GameMap.W * GameMap.T - PR, p.x));
         p.y = Math.max(PR, Math.min(GameMap.H * GameMap.T - PR, p.y));
     }
@@ -284,6 +287,7 @@ public final class World {
                 float d = (float) Math.sqrt(ex * ex + ey * ey);
                 if (d > c.reach + PR) continue;
                 if (d > 1 && (ex * dx + ey * dy) / d < 0.3f) continue;
+                if (Math.abs(map.heightAt(e.x, e.y) - map.heightAt(p.x, p.y)) > 1) continue; // falaise
                 damage(e, c.damage, p);
             }
             float reach = PR + c.reach * 0.6f;
@@ -311,7 +315,9 @@ public final class World {
             pr.y = p.y + dy * (PR + 4);
             pr.vx = dx * sp;
             pr.vy = dy * sp;
-            pr.life = Projectile.lifeOf(pr.type);
+            pr.z = map.heightAt(p.x, p.y);
+            // Tirer depuis les hauteurs porte plus loin
+            pr.life = Projectile.lifeOf(pr.type) * (1f + 0.15f * pr.z);
             projectiles.add(pr);
         }
     }
@@ -422,7 +428,7 @@ public final class World {
             boolean dead = pr.life <= 0;
             boolean exploded = false;
             int tx = (int) Math.floor(nx / GameMap.T), ty = (int) Math.floor(ny / GameMap.T);
-            if (!dead && map.blocksShot(tx, ty, pr.team)) {
+            if (!dead && (map.blocksShot(tx, ty, pr.team) || map.height(tx, ty) > pr.z)) {
                 int gt = GameMap.gateTeam(map.at(tx, ty));
                 if (gt >= 0 && gt != pr.team && pr.type != Projectile.HEAL)
                     hitGate(gt, pr.type == Projectile.FIREBALL ? pr.damage + 10 : pr.damage);
