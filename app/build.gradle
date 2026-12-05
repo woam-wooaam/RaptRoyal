@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Numéro de version : fourni par GitHub Actions (numéro d'exécution), 1 en local.
+def vCode = (System.getenv("VERSION_CODE") ?: project.findProperty("versionCode") ?: "1").toString().toInteger()
+// Dépôt GitHub qui publie les mises à jour (rempli automatiquement par GitHub Actions).
+def repo = System.getenv("GITHUB_REPOSITORY") ?: project.findProperty("updateRepo") ?: "VOTRE_PSEUDO/RaptRoyal"
+def updateUrl = project.findProperty("updateUrl") ?: "https://github.com/${repo}/releases/latest/download/update.json"
+def keystore = file("release.jks")
+
+android {
+    namespace 'fr.raptroyal'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "fr.raptroyal"
+        minSdk 24
+        targetSdk 35
+        versionCode vCode
+        versionName "1.0.${vCode}"
+        buildConfigField "String", "UPDATE_URL", "\"${updateUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (keystore.exists()) {
+                storeFile keystore
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Sans clé, on signe avec la clé de debug (les mises à jour ne marcheront qu'entre APK de cette même machine).
+            signingConfig keystore.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

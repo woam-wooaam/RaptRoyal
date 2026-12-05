@@ -1,0 +1,146 @@
+package fr.raptroyal.game;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+
+/** Sérialisation de l'état complet du monde, envoyée de l'hôte aux clients à chaque tick. */
+public final class Snapshot {
+    private static final int F_ALIVE = 1, F_BOT = 2, F_ORE = 4, F_SWING = 8, F_HURT = 16;
+
+    private Snapshot() {}
+
+    public static void write(World w, DataOutputStream o) throws IOException {
+        o.writeInt(w.tick);
+        o.writeFloat(w.timeLeft);
+        o.writeByte(w.phase);
+        o.writeFloat(w.phaseTimer);
+        o.writeByte(w.winner);
+        o.writeByte(w.score[0]);
+        o.writeByte(w.score[1]);
+        o.writeShort(w.map.gateHp[0]);
+        o.writeShort(w.map.gateHp[1]);
+        o.writeBoolean(w.map.gateBroken[0]);
+        o.writeBoolean(w.map.gateBroken[1]);
+        for (King k : w.kings) {
+            o.writeFloat(k.x);
+            o.writeFloat(k.y);
+            o.writeByte(k.state);
+            o.writeShort(k.carrier);
+            o.writeByte(k.armor);
+            o.writeFloat(k.dropTimer);
+        }
+        o.writeByte(w.players.size());
+        for (Player p : w.players) {
+            o.writeShort(p.id);
+            o.writeUTF(p.name);
+            o.writeByte(p.team);
+            o.writeByte(p.cls.ordinal());
+            o.writeFloat(p.x);
+            o.writeFloat(p.y);
+            o.writeFloat(p.angle);
+            o.writeShort((int) Math.ceil(Math.max(0, p.hp)));
+            int flags = (p.alive ? F_ALIVE : 0) | (p.bot ? F_BOT : 0) | (p.ore ? F_ORE : 0)
+                    | (p.swinging() ? F_SWING : 0) | (p.hurtAnim > 0 ? F_HURT : 0);
+            o.writeByte(flags);
+            o.writeByte(p.carrying);
+            o.writeFloat(p.respawn);
+            o.writeShort(p.kills);
+            o.writeShort(p.deaths);
+        }
+        o.writeShort(w.projectiles.size());
+        for (Projectile pr : w.projectiles) {
+            o.writeByte(pr.type);
+            o.writeByte(pr.team);
+            o.writeFloat(pr.x);
+            o.writeFloat(pr.y);
+            o.writeFloat(pr.vx);
+            o.writeFloat(pr.vy);
+        }
+        o.writeByte(w.blasts.size());
+        for (float[] b : w.blasts) {
+            o.writeFloat(b[0]);
+            o.writeFloat(b[1]);
+            o.writeFloat(b[2]);
+        }
+        int n = Math.min(w.newEvents.size(), 20);
+        o.writeByte(n);
+        for (int i = 0; i < n; i++) o.writeUTF(w.newEvents.get(i));
+    }
+
+    public static void read(World w, DataInputStream in) throws IOException {
+        w.tick = in.readInt();
+        w.timeLeft = in.readFloat();
+        w.phase = in.readByte();
+        w.phaseTimer = in.readFloat();
+        w.winner = in.readByte();
+        w.score[0] = in.readByte();
+        w.score[1] = in.readByte();
+        w.map.gateHp[0] = in.readShort();
+        w.map.gateHp[1] = in.readShort();
+        w.map.gateBroken[0] = in.readBoolean();
+        w.map.gateBroken[1] = in.readBoolean();
+        for (King k : w.kings) {
+            k.x = in.readFloat();
+            k.y = in.readFloat();
+            k.state = in.readByte();
+            k.carrier = in.readShort();
+            k.armor = in.readByte();
+            k.dropTimer = in.readFloat();
+        }
+        HashMap<Integer, Player> old = new HashMap<>();
+        for (Player p : w.players) old.put(p.id, p);
+        int np = in.readUnsignedByte();
+        List<Player> list = new ArrayList<>(np);
+        for (int i = 0; i < np; i++) {
+            int id = in.readShort();
+            Player p = old.get(id);
+            boolean fresh = p == null;
+            if (fresh) { p = new Player(); p.id = id; }
+            p.name = in.readUTF();
+            p.team = in.readByte();
+            int c = in.readByte();
+            p.cls = PlayerClass.V[Math.max(0, Math.min(PlayerClass.V.length - 1, c))];
+            p.x = in.readFloat();
+            p.y = in.readFloat();
+            p.angle = in.readFloat();
+            p.hp = in.readShort();
+            int flags = in.readByte();
+            p.alive = (flags & F_ALIVE) != 0;
+            p.bot = (flags & F_BOT) != 0;
+            p.ore = (flags & F_ORE) != 0;
+            p.attackAnim = (flags & F_SWING) != 0 ? 0.1f : 0f;
+            p.hurtAnim = (flags & F_HURT) != 0 ? 0.1f : 0f;
+            p.carrying = in.readByte();
+            p.respawn = in.readFloat();
+            p.kills = in.readShort();
+            p.deaths = in.readShort();
+            if (fresh) { p.rx = p.x; p.ry = p.y; }
+            list.add(p);
+        }
+        w.players.clear();
+        w.players.addAll(list);
+
+        int nproj = in.readUnsignedShort();
+        w.projectiles.clear();
+        for (int i = 0; i < nproj; i++) {
+            Projectile pr = new Projectile();
+            pr.type = in.readByte();
+            pr.team = in.readByte();
+            pr.x = in.readFloat();
+            pr.y = in.readFloat();
+            pr.vx = in.readFloat();
+            pr.vy = in.readFloat();
+            w.projectiles.add(pr);
+        }
+        int nb = in.readUnsignedByte();
+        w.blasts.clear();
+        for (int i = 0; i < nb; i++) w.blasts.add(new float[]{in.readFloat(), in.readFloat(), in.readFloat()});
+        int ne = in.readUnsignedByte();
+        for (int i = 0; i < ne; i++) w.addFeed(in.readUTF());
+        w.renderLag = 0;
+    }
+}
