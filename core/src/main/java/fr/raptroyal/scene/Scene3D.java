@@ -244,7 +244,7 @@ public final class Scene3D implements ApplicationListener {
         } else if (me != null) {
             tx = me.rx;
             ty = me.ry;
-            camDist = 15f;
+            camDist = 14f;
         } else {
             tx = GameMap.W * T / 2;
             ty = GameMap.H * T / 2;
@@ -270,14 +270,14 @@ public final class Scene3D implements ApplicationListener {
         GameMap m = w.map;
         for (King k : w.kings) {
             ModelInstance mi = kingInst[k.team];
-            float x, y, lift = 0, scale = 1f;
+            float x, y, lift = 0, scale = 1.3f;
             if (k.state == King.CARRIED) {
                 Player c = w.byId(k.carrier);
                 if (c == null) continue;
                 x = c.rx;
                 y = c.ry;
                 lift = 0.95f;
-                scale = 0.8f;
+                scale = 0.85f;
             } else {
                 x = k.rx;
                 y = k.ry;

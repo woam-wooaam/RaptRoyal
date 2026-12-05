@@ -45,6 +45,7 @@ public final class Screenshots extends ApplicationAdapter {
 
     private void nextMap() {
         if (scene != null) scene.dispose();
+        scene = null;
         mapIdx++;
         if (mapIdx >= GameMap.BUILT_IN.length) {
             Gdx.app.exit();
@@ -106,5 +107,6 @@ public final class Screenshots extends ApplicationAdapter {
     @Override
     public void dispose() {
         if (scene != null) scene.dispose();
+        scene = null;
     }
 }

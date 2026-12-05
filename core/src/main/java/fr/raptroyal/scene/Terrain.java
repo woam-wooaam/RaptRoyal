@@ -17,7 +17,7 @@ import fr.raptroyal.game.GameMap;
  */
 final class Terrain {
     /** Hauteur 3D d'un niveau de relief. */
-    static final float LEVEL = 0.7f;
+    static final float LEVEL = 1.0f;
     static final float WALL_H = 1.35f, WATER_D = 0.35f, SHALLOW_D = 0.14f;
     static final int ROWS_PER_PART = 6; // limite de sommets par morceau de maillage
 
@@ -67,7 +67,9 @@ final class Terrain {
             case GameMap.SLOPE: return new Color(0x8FA35AFF);
             default: {
                 Color c = new Color(odd ? 0x62AB47FF : 0x5BA342FF);
-                float k = 1f + (noise - 3.5f) * 0.012f + m.height(x, y) * 0.03f;
+                // Plus on monte, plus l'herbe est claire et jaunie : les niveaux se lisent d'un coup d'œil
+                float k = 1f + (noise - 3.5f) * 0.012f + m.height(x, y) * 0.09f;
+                c.r += m.height(x, y) * 0.05f;
                 return c.mul(k, k, k, 1f);
             }
         }
@@ -80,7 +82,7 @@ final class Terrain {
             case GameMap.BRIDGE: return new Color(0x7A5230FF);
             case GameMap.FLOOR_RED: case GameMap.FLOOR_BLUE: case GameMap.GATE_RED: case GameMap.GATE_BLUE:
                 return new Color(0x7F7A70FF);
-            default: return new Color(0x8A6E52FF);
+            default: return new Color(0x7A6248FF);
         }
     }
 
