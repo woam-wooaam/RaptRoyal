@@ -7,8 +7,6 @@ final class Bot {
     static final int[] ROLES = {ATTACK, ATTACK, WORKER, ATTACK, DEFEND, HEALER, ATTACK, DEFEND};
     static final PlayerClass[] CLASSES = {PlayerClass.GUERRIER, PlayerClass.ARCHER, PlayerClass.OUVRIER,
             PlayerClass.MAGE, PlayerClass.ARCHER, PlayerClass.SOIGNEUR, PlayerClass.GUERRIER, PlayerClass.MAGE};
-    /** Ordonnée (en tuiles) des trois ponts : les attaquants se répartissent sur les couloirs. */
-    static final float[] LANES = {5.5f, 18f, 30.5f};
     static final int T = GameMap.T;
 
     private Bot() {}
@@ -51,7 +49,9 @@ final class Bot {
                         if (nx < 0 || ny < 0 || nx >= GameMap.W || ny >= GameMap.H) continue;
                         int d = f[ny * GameMap.W + nx];
                         if (d < 0) continue;
-                        if (dx != 0 && dy != 0 && (!m.passableNav(ptx + dx, pty) || !m.passableNav(ptx, pty + dy))) continue;
+                        if (!m.canStep(ptx, pty, nx, ny)) continue;
+                        if (dx != 0 && dy != 0 && (!m.passableNav(ptx + dx, pty) || !m.passableNav(ptx, pty + dy)
+                                || !m.canStep(ptx, pty, ptx + dx, pty) || !m.canStep(ptx, pty, ptx, pty + dy))) continue;
                         if (best < 0 || d < best) { best = d; bx = nx; by = ny; }
                     }
                 if (best >= 0 && (cur < 0 || best < cur)) {
@@ -114,8 +114,8 @@ final class Bot {
                 ax = p.goalX - p.x; ay = p.goalY - p.y; fire = true; mx = 0; my = 0;
             }
             if (!fire && p.mode == MODE_REPAIR) {
-                float gx = (m.gateTx[p.team] + 0.5f) * T, gy = p.goalY;
-                if (World.dist(p.x, p.y, gx, gy) < 56) { ax = gx - p.x; ay = gy - p.y; fire = true; mx = 0; my = 0; }
+                float gx = m.gateX[p.team], gy = m.gateY[p.team];
+                if (World.dist(p.x, p.y, p.goalX, p.goalY) < 20) { ax = gx - p.x; ay = gy - p.y; fire = true; mx = 0; my = 0; }
             }
             if (ek.state != King.CARRIED && World.dist(p.x, p.y, ek.x, ek.y) < World.GRAB_DIST - 4) {
                 in.grabSeq++;
@@ -190,9 +190,7 @@ final class Bot {
         switch (p.role) {
             case WORKER: {
                 if (m.gateHp[p.team] < GameMap.GATE_MAX_HP * 0.8f) {
-                    float gx = (m.gateTx[p.team] + (p.team == 0 ? -1 : 1) + 0.5f) * T;
-                    float gy = (17 + (p.id % 2) + 0.5f) * T;
-                    setGoal(p, gx, gy, 6);
+                    setGoal(p, m.repairX[p.team], m.repairY[p.team], 6);
                     p.mode = MODE_REPAIR;
                     return;
                 }
@@ -234,11 +232,12 @@ final class Bot {
             Player c = w.byId(ek.carrier);
             if (c != null) { setGoal(p, c.x, c.y, 40); return; }
         }
-        boolean ownSide = p.team == 0 ? p.x < 31 * T : p.x > 33 * T;
+        float mid = GameMap.W / 2f * T;
+        boolean ownSide = p.team == 0 ? p.x < mid - T : p.x > mid + T;
         if (ownSide && ek.state == King.HOME) {
-            float laneY = LANES[(p.id + w.tick / (30 * 40)) % LANES.length] * T;
-            float bx = (p.team == 0 ? 33.5f : 30.5f) * T;
-            setGoal(p, bx, laneY, 30);
+            float[] lanes = m.laneY;
+            float laneY = lanes[(p.id + w.tick / (30 * 40)) % lanes.length];
+            setGoal(p, mid, laneY, 30);
             return;
         }
         setGoal(p, ek.x, ek.y, 6);

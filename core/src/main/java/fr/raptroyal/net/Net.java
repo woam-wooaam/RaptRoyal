@@ -16,7 +16,7 @@ import java.util.List;
 /** Constantes et trames du protocole LAN. Trame = [type:1][longueur:4][données]. */
 public final class Net {
     /** À incrémenter à chaque changement incompatible du protocole ou des règles. */
-    public static final int PROTOCOL = 1;
+    public static final int PROTOCOL = 2;
     public static final int DISCOVERY_PORT = 47777, GAME_PORT = 47778, APK_PORT = 47779;
     public static final byte HELLO = 1, WELCOME = 2, REJECT = 3, INPUT = 4, SNAPSHOT = 5, BYE = 6;
     public static final int REJECT_VERSION = 1, REJECT_FULL = 2;

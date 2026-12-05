@@ -1,8 +1,8 @@
 package fr.raptroyal.net;
 
+import fr.raptroyal.game.GameMap;
 import fr.raptroyal.game.Player;
 import fr.raptroyal.game.Snapshot;
-import fr.raptroyal.game.World;
 
 import java.io.File;
 import java.io.IOException;
@@ -13,13 +13,13 @@ public final class HostSession extends LocalSession {
     private final ApkServer apkServer;
     private final String ip;
 
-    public HostSession(String name, int teamSize, File apk, int versionCode, String versionName) throws IOException {
-        this(name, teamSize, apk, versionCode, versionName, Net.GAME_PORT, Net.APK_PORT);
+    public HostSession(String name, int teamSize, GameMap map, File apk, int versionCode, String versionName) throws IOException {
+        this(name, teamSize, map, apk, versionCode, versionName, Net.GAME_PORT, Net.APK_PORT);
     }
 
-    public HostSession(String name, int teamSize, File apk, int versionCode, String versionName,
+    public HostSession(String name, int teamSize, GameMap map, File apk, int versionCode, String versionName,
                        int gamePort, int apkPort) throws IOException {
-        super(name, teamSize);
+        super(name, teamSize, map);
         ApkServer srv = null;
         if (apk != null && apk.isFile()) {
             srv = new ApkServer(apk, versionCode, versionName, apkPort);
@@ -30,7 +30,7 @@ public final class HostSession extends LocalSession {
             }
         }
         apkServer = srv;
-        host = new LanHost(name, versionCode, versionName, srv != null ? apkPort : -1, gamePort);
+        host = new LanHost(name, versionCode, versionName, srv != null ? apkPort : -1, gamePort, map);
         host.start();
         ip = Net.localIpv4();
         world.addFeed("Partie LAN ouverte : " + ip);
@@ -80,10 +80,5 @@ public final class HostSession extends LocalSession {
     public void close() {
         host.stop();
         if (apkServer != null) apkServer.stop();
-    }
-
-    /** Utilisé par les tests. */
-    World worldForTest() {
-        return world;
     }
 }

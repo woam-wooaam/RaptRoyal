@@ -3,7 +3,7 @@ import fr.raptroyal.game.*;
 /** Simulation sans écran : vérifie que les bots jouent vraiment (enlèvements, captures, manches). */
 public class SimTest {
     public static void main(String[] a) {
-        World w = new World();
+        World w = new World(GameMap.load(a.length > 2 ? a[2] : "vallee"));
         w.teamSize = Integer.parseInt(a.length > 0 ? a[0] : "4");
         w.balance();
         int minutes = a.length > 1 ? Integer.parseInt(a[1]) : 20;

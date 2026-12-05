@@ -22,6 +22,8 @@ public final class LanClient {
     public volatile int playerId = -1;
     public volatile int rejectReason, hostVersionCode = -1, apkPort = -1;
     public volatile String hostVersionName = "";
+    /** Carte envoyée par l'hôte (texte du fichier) et son identifiant. */
+    public volatile String mapText, mapId;
     public final AtomicReference<byte[]> latestSnapshot = new AtomicReference<>();
 
     private volatile Conn conn;
@@ -58,6 +60,12 @@ public final class LanClient {
                     case Net.WELCOME:
                         playerId = d.readInt();
                         hostVersionCode = d.readInt();
+                        mapId = d.readUTF();
+                        int len = d.readInt();
+                        if (len < 0 || len > 200_000) throw new IOException("carte invalide");
+                        byte[] mb = new byte[len];
+                        d.readFully(mb);
+                        mapText = new String(mb, java.nio.charset.StandardCharsets.UTF_8);
                         state = CONNECTED;
                         message = "Connecté à " + hostIp;
                         break;

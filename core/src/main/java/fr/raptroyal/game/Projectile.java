@@ -4,6 +4,8 @@ public final class Projectile {
     public static final int NONE = 0, ARROW = 1, FIREBALL = 2, HEAL = 3;
 
     public int type, team, owner, damage;
+    /** Niveau d'altitude du tir : le relief plus haut l'arrête. */
+    public int z;
     public float x, y, vx, vy, life;
 
     public static float speedOf(int type) {

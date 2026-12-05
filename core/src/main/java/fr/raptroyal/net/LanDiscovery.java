@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Écoute les annonces UDP des hôtes présents sur le même réseau. */
 public final class LanDiscovery {
     public static final class HostInfo {
-        public String ip, name, versionName;
+        public String ip, name, versionName, mapName = "";
         public int port, versionCode, protocol, players, max;
         public long seen;
 
@@ -71,6 +71,7 @@ public final class LanDiscovery {
             h.players = Integer.parseInt(f[5]);
             h.max = Integer.parseInt(f[6]);
             h.versionName = f[7];
+            if (f.length > 8) h.mapName = f[8];
             h.seen = System.currentTimeMillis();
             return h;
         } catch (NumberFormatException e) {

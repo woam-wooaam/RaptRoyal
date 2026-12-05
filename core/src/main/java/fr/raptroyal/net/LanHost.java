@@ -1,5 +1,6 @@
 package fr.raptroyal.net;
 
+import fr.raptroyal.game.GameMap;
 import fr.raptroyal.game.Input;
 
 import java.io.DataInputStream;
@@ -40,6 +41,7 @@ public final class LanHost {
     private final String hostName, versionName;
     private final int versionCode, apkPort;
     private final int gamePort;
+    private final GameMap map;
     public volatile int playerCount = 1;
     public static final int MAX_CLIENTS = 15;
 
@@ -48,7 +50,8 @@ public final class LanHost {
     private volatile boolean running;
 
     /** @param apkPort port du serveur de mise à jour, ou -1 s'il n'y en a pas. */
-    public LanHost(String hostName, int versionCode, String versionName, int apkPort, int gamePort) {
+    public LanHost(String hostName, int versionCode, String versionName, int apkPort, int gamePort, GameMap map) {
+        this.map = map;
         this.hostName = Net.clean(hostName, 24);
         this.versionCode = versionCode;
         this.versionName = Net.clean(versionName, 24);
@@ -97,6 +100,10 @@ public final class LanHost {
         c.conn.send(Net.frame(Net.WELCOME, o -> {
             o.writeInt(playerId);
             o.writeInt(versionCode);
+            byte[] mapBytes = map.source.getBytes(StandardCharsets.UTF_8);
+            o.writeUTF(map.id);
+            o.writeInt(mapBytes.length);
+            o.write(mapBytes);
         }));
     }
 
@@ -168,7 +175,7 @@ public final class LanHost {
     private void beaconLoop() {
         while (running) {
             String msg = Net.BEACON_MAGIC + "|" + Net.PROTOCOL + "|" + versionCode + "|" + gamePort + "|"
-                    + hostName + "|" + playerCount + "|" + (MAX_CLIENTS + 1) + "|" + versionName;
+                    + hostName + "|" + playerCount + "|" + (MAX_CLIENTS + 1) + "|" + versionName + "|" + Net.clean(map.name, 24);
             byte[] b = msg.getBytes(StandardCharsets.UTF_8);
             for (InetAddress addr : Net.broadcastAddresses()) {
                 try {

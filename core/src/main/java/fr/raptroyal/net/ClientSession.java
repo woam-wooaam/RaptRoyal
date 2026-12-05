@@ -1,5 +1,6 @@
 package fr.raptroyal.net;
 
+import fr.raptroyal.game.GameMap;
 import fr.raptroyal.game.Input;
 import fr.raptroyal.game.Snapshot;
 import fr.raptroyal.game.World;
@@ -10,11 +11,13 @@ import java.io.IOException;
 
 /** Partie rejointe : l'hôte simule, on envoie nos commandes et on affiche son état. */
 public final class ClientSession implements GameSession {
-    private final World world = new World();
+    /** Créé à la connexion, avec la carte envoyée par l'hôte. */
+    private volatile World world;
     private final Input local = new Input();
     private final Input sent = new Input();
     public final LanClient client;
     private float acc;
+    private String error;
 
     public ClientSession(String hostIp, int port, String name, int versionCode) {
         client = new LanClient(hostIp, port, name, versionCode);
@@ -24,6 +27,16 @@ public final class ClientSession implements GameSession {
     @Override
     public void update(float dt) {
         if (dt > 0.25f) dt = 0.25f;
+        if (world == null) {
+            String text = client.mapText;
+            if (text == null || error != null) return;
+            try {
+                world = new World(GameMap.parse(client.mapId, text));
+            } catch (RuntimeException e) {
+                error = "Carte de l'hôte illisible : " + e.getMessage();
+                return;
+            }
+        }
         byte[] snap = client.latestSnapshot.getAndSet(null);
         if (snap != null) {
             try {
@@ -50,7 +63,7 @@ public final class ClientSession implements GameSession {
 
     @Override
     public int localId() {
-        return client.playerId;
+        return world == null ? -1 : client.playerId;
     }
 
     @Override
@@ -60,7 +73,7 @@ public final class ClientSession implements GameSession {
 
     @Override
     public String statusLine() {
-        return client.message;
+        return error != null ? error : client.message;
     }
 
     @Override

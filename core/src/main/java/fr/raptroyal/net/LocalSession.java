@@ -1,22 +1,24 @@
 package fr.raptroyal.net;
 
+import fr.raptroyal.game.GameMap;
 import fr.raptroyal.game.Input;
 import fr.raptroyal.game.Player;
 import fr.raptroyal.game.World;
 
 /** Partie solo contre les bots. Sert aussi de base à l'hôte LAN. */
 public class LocalSession implements GameSession {
-    protected final World world = new World();
+    protected final World world;
     protected final int localId;
     protected final Input local = new Input();
     private float acc;
 
-    public LocalSession(String name, int teamSize) {
+    public LocalSession(String name, int teamSize, GameMap map) {
+        world = new World(map);
         world.teamSize = Math.max(1, Math.min(8, teamSize));
         Player me = world.addHuman(name);
         localId = me.id;
         world.feed.clear();
-        world.addFeed("Enlevez le Roi Patate adverse et ramenez-le à votre trône !");
+        world.addFeed("Carte : " + map.name + ". Enlevez le Roi Patate adverse !");
     }
 
     @Override

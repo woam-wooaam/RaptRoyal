@@ -1,6 +1,5 @@
 package fr.raptroyal;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Build;
@@ -9,24 +8,35 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
+
+import com.badlogic.gdx.backends.android.AndroidApplication;
+import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
 
 import java.io.File;
 import java.io.IOException;
 
+import fr.raptroyal.game.GameMap;
 import fr.raptroyal.net.ClientSession;
 import fr.raptroyal.net.GameSession;
 import fr.raptroyal.net.HostSession;
 import fr.raptroyal.net.LanClient;
 import fr.raptroyal.net.LocalSession;
 import fr.raptroyal.net.Net;
+import fr.raptroyal.scene.Scene3D;
 
-public class GameActivity extends Activity {
+/** Partie en cours : scène 3D libGDX + interface Android par-dessus + fil de simulation. */
+public class GameActivity extends AndroidApplication {
     static final String EXTRA_MODE = "mode", EXTRA_NAME = "name", EXTRA_IP = "ip", EXTRA_PORT = "port",
-            EXTRA_TEAM_SIZE = "teamSize";
+            EXTRA_TEAM_SIZE = "teamSize", EXTRA_MAP = "map";
     static final String MODE_SOLO = "solo", MODE_HOST = "host", MODE_JOIN = "join";
 
-    private GameView view;
     private GameSession session;
+    private final Object lock = new Object();
+    private HudView hud;
+    private Thread simThread;
+    private volatile boolean running;
+    private int lastClientState = -1;
     private UpdateManager updater;
     private boolean dialogShown;
 
@@ -41,15 +51,16 @@ public class GameActivity extends Activity {
         String name = it.getStringExtra(EXTRA_NAME);
         if (name == null || name.trim().isEmpty()) name = "Joueur";
         int teamSize = it.getIntExtra(EXTRA_TEAM_SIZE, 4);
+        String mapId = it.getStringExtra(EXTRA_MAP);
         try {
             if (MODE_HOST.equals(mode)) {
-                session = new HostSession(name, teamSize, new File(getApplicationInfo().sourceDir),
+                session = new HostSession(name, teamSize, loadMap(mapId), new File(getApplicationInfo().sourceDir),
                         BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME);
             } else if (MODE_JOIN.equals(mode)) {
                 session = new ClientSession(it.getStringExtra(EXTRA_IP), it.getIntExtra(EXTRA_PORT, Net.GAME_PORT),
                         name, BuildConfig.VERSION_CODE);
             } else {
-                session = new LocalSession(name, teamSize);
+                session = new LocalSession(name, teamSize, loadMap(mapId));
             }
         } catch (IOException e) {
             new AlertDialog.Builder(this)
@@ -61,11 +72,56 @@ public class GameActivity extends Activity {
                     .show();
             return;
         }
-        view = new GameView(this, session);
-        view.setListener(this::onClientState);
-        setContentView(view);
+        Scene3D scene = new Scene3D(session, lock);
+        AndroidApplicationConfiguration cfg = new AndroidApplicationConfiguration();
+        cfg.useAccelerometer = false;
+        cfg.useCompass = false;
+        cfg.useImmersiveMode = true;
+        cfg.numSamples = 2;
+        cfg.depth = 16;
+        FrameLayout root = new FrameLayout(this);
+        root.addView(initializeForView(scene, cfg));
+        hud = new HudView(this, session, lock, scene);
+        root.addView(hud);
+        setContentView(root);
         hideSystemUi();
-        view.start();
+        running = true;
+        simThread = new Thread(this::simLoop, "rapt-sim");
+        simThread.start();
+    }
+
+    private static GameMap loadMap(String id) {
+        try {
+            return GameMap.load(id == null ? GameMap.BUILT_IN[0] : id);
+        } catch (RuntimeException e) {
+            return GameMap.load(GameMap.BUILT_IN[0]);
+        }
+    }
+
+    /** Fait avancer la partie indépendamment de l'affichage (l'hôte continue même en arrière-plan). */
+    private void simLoop() {
+        long last = System.nanoTime();
+        while (running) {
+            long now = System.nanoTime();
+            float dt = (now - last) / 1e9f;
+            last = now;
+            hud.controls.writeTo(session.localInput());
+            synchronized (lock) {
+                session.update(dt);
+            }
+            if (session instanceof ClientSession) {
+                final int st = ((ClientSession) session).client.state;
+                if (st != lastClientState) {
+                    lastClientState = st;
+                    runOnUiThread(() -> onClientState(st));
+                }
+            }
+            try {
+                Thread.sleep(8);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
     }
 
     private void onClientState(int state) {
@@ -142,7 +198,13 @@ public class GameActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (view != null) view.stop();
+        running = false;
+        if (simThread != null) {
+            try {
+                simThread.join(1000);
+            } catch (InterruptedException ignored) {
+            }
+        }
         if (session != null) session.close();
         super.onDestroy();
     }
