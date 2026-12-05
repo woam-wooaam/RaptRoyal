@@ -54,6 +54,7 @@ L'installation passe par `PackageInstaller`. Avant d'installer, l'application v�
 
 1. Créez un dépôt GitHub **public** et poussez-y ce dossier. Les releases d'un dépôt privé ne sont pas téléchargeables par l'application.
 2. Une seule fois, lancez `./scripts/creer-cle-signature.sh`. Il faut Java installé, et de préférence la commande `gh` connectée. Le script crée la clé de signature et l'enregistre dans les secrets du dépôt. **Sauvegardez `release.jks` et `signing.txt`** en lieu sûr.
+Sans ces secrets, chaque push produit seulement un **APK de test**, signé avec une clé jetable. On le télécharge dans l'onglet *Actions*, dans la section *Artifacts* de l'exécution. Il ne peut pas recevoir de mises à jour.
 3. Poussez sur `main`. Le workflow `.github/workflows/release.yml` compile l'APK signé et publie une release `v1.0.N` qui contient l'APK et `update.json`. L'adresse de mise à jour est intégrée automatiquement.
 4. Installez l'APK de la release sur les téléphones. Chaque push suivant sur `main` publie une nouvelle version, que les téléphones proposeront d'installer.
 
