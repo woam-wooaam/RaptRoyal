@@ -88,23 +88,47 @@ final class Bot {
                 if (hurt != null) { ax = hurt.x - p.x; ay = hurt.y - p.y; fire = true; }
             }
             if (!fire) {
+                p.reactTimer -= World.DT;
+                p.ignoreTimer -= World.DT;
                 Player tgt = null;
                 float td = p.cls.melee() ? 200 : 300;
                 for (Player e : w.players) {
                     if (!e.alive || e.team == p.team) continue;
+                    if (e.id == p.ignoreId && p.ignoreTimer > 0) continue;
                     float d = World.dist(p.x, p.y, e.x, e.y);
                     if (d < td && m.lineOfSight(p.x, p.y, e.x, e.y)) { td = d; tgt = e; }
                 }
                 if (tgt != null) {
-                    float range = p.cls.attackRange();
+                    if (tgt.id != p.botTarget) {
+                        // Temps de réaction : le bot ne frappe pas à l'instant où il vous voit
+                        p.botTarget = tgt.id;
+                        p.reactTimer = World.BOT_REACT[w.difficulty] + w.rng.nextFloat() * 0.2f;
+                        p.chaseTimer = 0;
+                    }
+                    float range = p.cls.attackRange() * (p.cls.melee() ? 0.85f : 1f);
                     ax = tgt.x - p.x;
                     ay = tgt.y - p.y;
-                    if (td < range) fire = true;
+                    if (td < range && p.reactTimer <= 0) fire = true;
                     boolean chase = p.role == DEFEND
                             ? World.dist(tgt.x, tgt.y, w.kings[p.team].x, w.kings[p.team].y) < 420
                             : td < 110;
-                    if (p.cls.melee() && chase) { mx = ax; my = ay; }
-                    else if (!p.cls.melee() && td < range * 0.45f) { mx = -ax; my = -ay; }
+                    if (p.cls.melee() && chase) {
+                        p.chaseTimer += World.DT;
+                        if (p.chaseTimer > 2.5f && tgt.carrying < 0) {
+                            // Laisse : le bot abandonne la poursuite et retourne à son objectif
+                            p.ignoreId = tgt.id;
+                            p.ignoreTimer = 3f;
+                            p.botTarget = -1;
+                        } else {
+                            mx = ax;
+                            my = ay;
+                        }
+                    } else if (!p.cls.melee() && td < range * 0.45f) {
+                        mx = -ax;
+                        my = -ay;
+                    }
+                } else {
+                    p.botTarget = -1;
                 }
             }
             if (!fire && gateBlock && World.dist(p.x, p.y, gateX, gateY) < 60) {

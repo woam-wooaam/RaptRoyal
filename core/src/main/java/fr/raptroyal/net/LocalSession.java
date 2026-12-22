@@ -11,9 +11,20 @@ public class LocalSession implements GameSession {
     protected final int localId;
     protected final Input local = new Input();
     private float acc;
+    private volatile boolean paused;
+
+    @Override
+    public void setPaused(boolean paused) {
+        this.paused = paused;
+    }
 
     public LocalSession(String name, int teamSize, GameMap map) {
+        this(name, teamSize, map, 1);
+    }
+
+    public LocalSession(String name, int teamSize, GameMap map, int difficulty) {
         world = new World(map);
+        world.difficulty = Math.max(0, Math.min(2, difficulty));
         world.teamSize = Math.max(1, Math.min(8, teamSize));
         Player me = world.addHuman(name);
         localId = me.id;
@@ -24,6 +35,7 @@ public class LocalSession implements GameSession {
     @Override
     public void update(float dt) {
         if (dt > 0.25f) dt = 0.25f;
+        if (paused) dt = 0;
         acc += dt;
         while (acc >= World.DT) {
             acc -= World.DT;
@@ -37,6 +49,7 @@ public class LocalSession implements GameSession {
             world.step();
             afterStep();
             world.newEvents.clear();
+            world.fx.clear();
         }
         world.smooth(dt);
         world.updateFeed(dt);

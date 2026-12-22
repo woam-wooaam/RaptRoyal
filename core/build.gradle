@@ -14,4 +14,6 @@ tasks.withType(JavaCompile).configureEach {
 
 dependencies {
     api "com.badlogicgames.gdx:gdx:$gdxVersion"
+    api "com.badlogicgames.gdx:gdx-freetype:$gdxVersion"
+    api "com.github.mgsx-dev.gdx-gltf:gltf:$gltfVersion"
 }

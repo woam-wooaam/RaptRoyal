@@ -23,17 +23,17 @@ import fr.raptroyal.net.HostSession;
 import fr.raptroyal.net.LanClient;
 import fr.raptroyal.net.LocalSession;
 import fr.raptroyal.net.Net;
-import fr.raptroyal.scene.Scene3D;
+import fr.raptroyal.ui.Platform;
+import fr.raptroyal.ui.RaptGame;
 
 /** Partie en cours : scène 3D libGDX + interface Android par-dessus + fil de simulation. */
 public class GameActivity extends AndroidApplication {
     static final String EXTRA_MODE = "mode", EXTRA_NAME = "name", EXTRA_IP = "ip", EXTRA_PORT = "port",
-            EXTRA_TEAM_SIZE = "teamSize", EXTRA_MAP = "map";
+            EXTRA_TEAM_SIZE = "teamSize", EXTRA_MAP = "map", EXTRA_DIFFICULTY = "difficulty";
     static final String MODE_SOLO = "solo", MODE_HOST = "host", MODE_JOIN = "join";
 
     private GameSession session;
     private final Object lock = new Object();
-    private HudView hud;
     private Thread simThread;
     private volatile boolean running;
     private int lastClientState = -1;
@@ -52,15 +52,16 @@ public class GameActivity extends AndroidApplication {
         if (name == null || name.trim().isEmpty()) name = "Joueur";
         int teamSize = it.getIntExtra(EXTRA_TEAM_SIZE, 4);
         String mapId = it.getStringExtra(EXTRA_MAP);
+        int difficulty = it.getIntExtra(EXTRA_DIFFICULTY, 1);
         try {
             if (MODE_HOST.equals(mode)) {
-                session = new HostSession(name, teamSize, loadMap(mapId), new File(getApplicationInfo().sourceDir),
-                        BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME);
+                session = new HostSession(name, teamSize, loadMap(mapId), difficulty, new File(getApplicationInfo().sourceDir),
+                        BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, Net.GAME_PORT, Net.APK_PORT);
             } else if (MODE_JOIN.equals(mode)) {
                 session = new ClientSession(it.getStringExtra(EXTRA_IP), it.getIntExtra(EXTRA_PORT, Net.GAME_PORT),
                         name, BuildConfig.VERSION_CODE);
             } else {
-                session = new LocalSession(name, teamSize, loadMap(mapId));
+                session = new LocalSession(name, teamSize, loadMap(mapId), difficulty);
             }
         } catch (IOException e) {
             new AlertDialog.Builder(this)
@@ -72,7 +73,23 @@ public class GameActivity extends AndroidApplication {
                     .show();
             return;
         }
-        Scene3D scene = new Scene3D(session, lock);
+        final android.content.SharedPreferences prefs = getSharedPreferences("rapt", MODE_PRIVATE);
+        Platform platform = new Platform() {
+            @Override
+            public void requestQuit() {
+                runOnUiThread(GameActivity.this::confirmQuit);
+            }
+
+            @Override
+            public boolean tutorialSeen() {
+                return prefs.getBoolean("tutoV2", false);
+            }
+
+            @Override
+            public void markTutorialSeen() {
+                prefs.edit().putBoolean("tutoV2", true).apply();
+            }
+        };
         AndroidApplicationConfiguration cfg = new AndroidApplicationConfiguration();
         cfg.useAccelerometer = false;
         cfg.useCompass = false;
@@ -80,9 +97,7 @@ public class GameActivity extends AndroidApplication {
         cfg.numSamples = 2;
         cfg.depth = 16;
         FrameLayout root = new FrameLayout(this);
-        root.addView(initializeForView(scene, cfg));
-        hud = new HudView(this, session, lock, scene);
-        root.addView(hud);
+        root.addView(initializeForView(new RaptGame(session, lock, platform), cfg));
         setContentView(root);
         hideSystemUi();
         running = true;
@@ -105,7 +120,6 @@ public class GameActivity extends AndroidApplication {
             long now = System.nanoTime();
             float dt = (now - last) / 1e9f;
             last = now;
-            hud.controls.writeTo(session.localInput());
             synchronized (lock) {
                 session.update(dt);
             }
@@ -185,6 +199,11 @@ public class GameActivity extends AndroidApplication {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        confirmQuit();
+    }
+
+    private void confirmQuit() {
+        if (isFinishing()) return;
         String msg = session instanceof HostSession
                 ? "Vous êtes l'hôte : quitter fermera la partie pour tout le monde."
                 : "Quitter la partie en cours ?";

@@ -20,4 +20,8 @@ public interface GameSession {
     String statusLine();
 
     void close();
+
+    /** Met la partie en pause (solo uniquement : sans effet en réseau). */
+    default void setPaused(boolean paused) {
+    }
 }
