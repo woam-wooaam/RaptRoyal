@@ -6,6 +6,8 @@ public final class Projectile {
     public int type, team, owner, damage;
     /** Niveau d'altitude du tir : le relief plus haut l'arrête. */
     public int z;
+    /** Joueur visé (tir assisté) : le projectile s'oriente doucement vers lui. -1 = aucun. */
+    public int target = -1;
     public float x, y, vx, vy, life;
 
     public static float speedOf(int type) {

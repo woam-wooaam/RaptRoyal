@@ -9,7 +9,7 @@ import java.util.List;
 
 /** Sérialisation de l'état complet du monde, envoyée de l'hôte aux clients à chaque tick. */
 public final class Snapshot {
-    private static final int F_ALIVE = 1, F_BOT = 2, F_ORE = 4, F_SWING = 8, F_HURT = 16;
+    private static final int F_ALIVE = 1, F_BOT = 2, F_ORE = 4, F_SWING = 8, F_HURT = 16, F_DASH = 32, F_WINDUP = 64;
 
     private Snapshot() {}
 
@@ -44,12 +44,15 @@ public final class Snapshot {
             o.writeFloat(p.angle);
             o.writeShort((int) Math.ceil(Math.max(0, p.hp)));
             int flags = (p.alive ? F_ALIVE : 0) | (p.bot ? F_BOT : 0) | (p.ore ? F_ORE : 0)
-                    | (p.swinging() ? F_SWING : 0) | (p.hurtAnim > 0 ? F_HURT : 0);
+                    | (p.swinging() ? F_SWING : 0) | (p.hurtAnim > 0 ? F_HURT : 0)
+                    | (p.dashing() ? F_DASH : 0) | (p.windup > 0 ? F_WINDUP : 0);
             o.writeByte(flags);
             o.writeByte(p.carrying);
             o.writeFloat(p.respawn);
             o.writeShort(p.kills);
             o.writeShort(p.deaths);
+            o.writeFloat(p.dashCooldown);
+            o.writeFloat(p.cooldown);
         }
         o.writeShort(w.projectiles.size());
         for (Projectile pr : w.projectiles) {
@@ -69,6 +72,18 @@ public final class Snapshot {
         int n = Math.min(w.newEvents.size(), 20);
         o.writeByte(n);
         for (int i = 0; i < n; i++) o.writeUTF(w.newEvents.get(i));
+        int nf = Math.min(w.fx.size(), 120);
+        o.writeByte(nf);
+        for (int i = 0; i < nf; i++) {
+            Fx f = w.fx.get(i);
+            o.writeByte(f.type);
+            o.writeByte(f.team);
+            o.writeShort(f.who);
+            o.writeFloat(f.x);
+            o.writeFloat(f.y);
+            o.writeFloat(f.a);
+            o.writeFloat(f.v);
+        }
     }
 
     public static void read(World w, DataInputStream in) throws IOException {
@@ -114,10 +129,14 @@ public final class Snapshot {
             p.ore = (flags & F_ORE) != 0;
             p.attackAnim = (flags & F_SWING) != 0 ? 0.1f : 0f;
             p.hurtAnim = (flags & F_HURT) != 0 ? 0.1f : 0f;
+            p.dashTimer = (flags & F_DASH) != 0 ? 0.1f : 0f;
+            p.windup = (flags & F_WINDUP) != 0 ? 0.1f : 0f;
             p.carrying = in.readByte();
             p.respawn = in.readFloat();
             p.kills = in.readShort();
             p.deaths = in.readShort();
+            p.dashCooldown = in.readFloat();
+            p.cooldown = in.readFloat();
             if (fresh) { p.rx = p.x; p.ry = p.y; }
             list.add(p);
         }
@@ -141,6 +160,19 @@ public final class Snapshot {
         for (int i = 0; i < nb; i++) w.blasts.add(new float[]{in.readFloat(), in.readFloat(), in.readFloat()});
         int ne = in.readUnsignedByte();
         for (int i = 0; i < ne; i++) w.addFeed(in.readUTF());
+        int nf = in.readUnsignedByte();
+        for (int i = 0; i < nf; i++) {
+            Fx f = new Fx();
+            f.type = in.readByte();
+            f.team = in.readByte();
+            f.who = in.readShort();
+            f.x = in.readFloat();
+            f.y = in.readFloat();
+            f.a = in.readFloat();
+            f.v = in.readFloat();
+            w.fxRender.add(f);
+        }
+        if (w.fxRender.size() > 400) w.fxRender.subList(0, 200).clear();
         w.renderLag = 0;
     }
 }

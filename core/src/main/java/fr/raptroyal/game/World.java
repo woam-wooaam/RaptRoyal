@@ -40,6 +40,14 @@ public final class World {
     /** Événements produits pendant le dernier tick (envoyés aux clients). */
     public final List<String> newEvents = new ArrayList<>();
     public final List<FeedLine> feed = new ArrayList<>();
+    /** Effets visuels du dernier tick (envoyés aux clients). */
+    public final List<Fx> fx = new ArrayList<>();
+    /** Effets visuels à jouer par le rendu local (vidé par le rendu). */
+    public final List<Fx> fxRender = new ArrayList<>();
+    /** 0 facile, 1 normal, 2 difficile : agressivité et dégâts des bots contre les humains. */
+    public int difficulty = 1;
+    static final float[] BOT_DMG = {0.45f, 0.7f, 1f}, BOT_REACT = {0.6f, 0.38f, 0.2f}, BOT_COOL = {1.6f, 1.25f, 1f};
+    public static final float DASH_TIME = 0.24f, DASH_SPEED = 430f, DASH_COOLDOWN = 2.2f;
 
     final Random rng = new Random();
     private int nextId = 1;
@@ -146,6 +154,9 @@ public final class World {
         p.mineHits = 0;
         p.cooldown = 0.3f;
         p.respawn = 0;
+        p.windup = 0;
+        p.dashTimer = 0;
+        p.knockTimer = 0;
         p.angle = p.team == 0 ? 0f : (float) Math.PI;
     }
 
@@ -192,21 +203,53 @@ public final class World {
         p.cooldown -= DT;
         p.attackAnim -= DT;
         p.hurtAnim -= DT;
+        p.dashCooldown -= DT;
+
+        // Recul après un coup : prioritaire sur les commandes
+        if (p.knockTimer > 0) {
+            p.knockTimer -= DT;
+            move(p, p.knockX * DT, p.knockY * DT);
+        }
+        // Roulade
+        if (in.dashSeq != p.lastDashSeq) {
+            p.lastDashSeq = in.dashSeq;
+            if (p.dashCooldown <= 0 && p.carrying < 0 && p.knockTimer <= 0) {
+                float dx = in.mx, dy = in.my, l = (float) Math.sqrt(dx * dx + dy * dy);
+                if (l < 0.2f) { dx = (float) Math.cos(p.angle); dy = (float) Math.sin(p.angle); l = 1; }
+                p.dashX = dx / l;
+                p.dashY = dy / l;
+                p.dashTimer = DASH_TIME;
+                p.dashCooldown = DASH_COOLDOWN;
+                p.windup = 0;
+                emit(new Fx(Fx.DASH, p.team, p.id, p.x, p.y, (float) Math.atan2(p.dashY, p.dashX), 0));
+            }
+        }
+        if (p.dashTimer > 0) {
+            p.dashTimer -= DT;
+            move(p, p.dashX * DASH_SPEED * DT, p.dashY * DASH_SPEED * DT);
+            p.angle = (float) Math.atan2(p.dashY, p.dashX);
+            return;
+        }
+        // Coup en préparation : il part à la fin du décompte
+        if (p.windup > 0) {
+            p.windup -= DT;
+            if (p.windup <= 0) releaseAttack(p);
+        }
 
         float mx = in.mx, my = in.my;
         float len = (float) Math.sqrt(mx * mx + my * my);
         if (len > 1) { mx /= len; my /= len; len = 1; }
         float speed = p.cls.speed * map.speedFactor(GameMap.tileOf(p.x), GameMap.tileOf(p.y));
         if (p.carrying >= 0) speed *= carrySpeedFactor(kings[p.carrying].armor);
+        if (p.windup > 0 && p.cls.melee()) speed *= 0.45f;
+        if (p.knockTimer > 0) speed *= 0.3f;
         if (len > 0.05f) move(p, mx * speed * DT, my * speed * DT);
 
         float alen = (float) Math.sqrt(in.ax * in.ax + in.ay * in.ay);
-        if (alen > 0.1f) {
+        if (p.windup > 0) {
+            // garde la direction du coup en préparation
+        } else if (alen > 0.1f) {
             p.angle = (float) Math.atan2(in.ay, in.ax);
-        } else if (in.fire) {
-            Player e = nearestEnemy(p, 320);
-            if (e != null) p.angle = (float) Math.atan2(e.y - p.y, e.x - p.x);
-            else if (len > 0.05f) p.angle = (float) Math.atan2(my, mx);
         } else if (len > 0.05f) {
             p.angle = (float) Math.atan2(my, mx);
         }
@@ -215,7 +258,7 @@ public final class World {
             p.lastGrabSeq = in.grabSeq;
             grab(p);
         }
-        if (in.fire && p.cooldown <= 0 && p.carrying < 0) attack(p);
+        if (in.fire && p.cooldown <= 0 && p.carrying < 0 && p.windup <= 0) startAttack(p, alen > 0.1f);
 
         if (p.carrying >= 0) {
             King k = kings[p.carrying];
@@ -228,6 +271,7 @@ public final class World {
             King own = kings[p.team];
             if (own.armor < King.MAX_ARMOR) {
                 own.armor++;
+                emit(new Fx(Fx.ARMOR, p.team, p.id, own.x, own.y, 0, own.armor));
                 event(p.name + " renforce l'armure du Roi " + ADJ[p.team] + " (" + own.armor + "/" + King.MAX_ARMOR + ")");
             }
         }
@@ -241,6 +285,7 @@ public final class World {
             if (p.standTimer >= 0.5f) {
                 p.cls = on.cls;
                 p.hp = p.cls.maxHp;
+                emit(new Fx(Fx.CLASS, p.team, p.id, p.x, p.y, 0, p.cls.ordinal()));
                 if (p.cls != PlayerClass.OUVRIER) p.ore = false;
                 p.standOn = null;
                 p.standTimer = 0;
@@ -274,10 +319,52 @@ public final class World {
         return best;
     }
 
-    private void attack(Player p) {
+    /** Visée assistée : choisit la cible la plus pertinente devant le joueur. */
+    Player aimAssist(Player p, boolean manual) {
+        float range = p.cls.attackRange() * 1.15f + (p.cls.melee() ? 10 : 0);
+        float cone = manual ? 0.55f : 3.2f; // demi-angle en radians (manuel : ~30°, auto : tout autour)
+        Player best = null;
+        float bestScore = Float.MAX_VALUE;
+        for (int i = 0; i < players.size(); i++) {
+            Player e = players.get(i);
+            if (!e.alive || e.team == p.team) continue;
+            float dx = e.x - p.x, dy = e.y - p.y;
+            float d = (float) Math.sqrt(dx * dx + dy * dy);
+            if (d > range) continue;
+            float diff = Math.abs(angleDiff((float) Math.atan2(dy, dx), p.angle));
+            if (diff > cone) continue;
+            if (!p.cls.melee() && !map.lineOfSight(p.x, p.y, e.x, e.y)) continue;
+            float score = d + diff * 120f + (e.carrying >= 0 ? -150f : 0f); // priorité au voleur de roi
+            if (score < bestScore) { bestScore = score; best = e; }
+        }
+        return best;
+    }
+
+    static float angleDiff(float a, float b) {
+        float d = a - b;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        return d;
+    }
+
+    private void startAttack(Player p, boolean manualAim) {
         PlayerClass c = p.cls;
-        p.cooldown = c.cooldown;
-        p.attackAnim = 0.18f;
+        Player t = aimAssist(p, manualAim);
+        if (t != null) p.angle = (float) Math.atan2(t.y - p.y, t.x - p.x);
+        p.aimTarget = t != null ? t.id : -1;
+        p.attackAngle = p.angle;
+        float cool = c.cooldown;
+        if (p.bot) cool *= BOT_COOL[difficulty];
+        p.cooldown = cool;
+        // Préparation visible : on voit le coup venir et on peut l'esquiver
+        p.windup = c.melee() ? (p.bot ? 0.26f : 0.16f) : 0.12f;
+        p.attackAnim = p.windup + 0.25f;
+        emit(new Fx(c.melee() ? Fx.SWING : Fx.SHOOT, p.team, p.id, p.x, p.y, p.attackAngle, c.ordinal()));
+    }
+
+    private void releaseAttack(Player p) {
+        PlayerClass c = p.cls;
+        p.angle = p.attackAngle;
         float dx = (float) Math.cos(p.angle), dy = (float) Math.sin(p.angle);
         if (c.melee()) {
             for (int i = 0; i < players.size(); i++) {
@@ -288,7 +375,7 @@ public final class World {
                 if (d > c.reach + PR) continue;
                 if (d > 1 && (ex * dx + ey * dy) / d < 0.3f) continue;
                 if (Math.abs(map.heightAt(e.x, e.y) - map.heightAt(p.x, p.y)) > 1) continue; // falaise
-                damage(e, c.damage, p);
+                if (damage(e, c.damage, p)) knock(e, ex, ey, c == PlayerClass.GUERRIER ? 300f : 220f);
             }
             float reach = PR + c.reach * 0.6f;
             int tx = (int) Math.floor((p.x + dx * reach) / GameMap.T);
@@ -298,10 +385,13 @@ public final class World {
             if (gt >= 0) {
                 if (gt != p.team && !map.gateBroken[gt]) {
                     hitGate(gt, c == PlayerClass.OUVRIER ? 45 : c.damage / 2 + 4);
+                    emit(new Fx(Fx.GATE, gt, p.id, (tx + 0.5f) * GameMap.T, (ty + 0.5f) * GameMap.T, 0, -1));
                 } else if (gt == p.team && c == PlayerClass.OUVRIER && map.gateHp[gt] < GameMap.GATE_MAX_HP) {
                     repairGate(gt, 14);
+                    emit(new Fx(Fx.GATE, gt, p.id, (tx + 0.5f) * GameMap.T, (ty + 0.5f) * GameMap.T, 0, 1));
                 }
             } else if (t == GameMap.ORE && c == PlayerClass.OUVRIER && !p.ore) {
+                emit(new Fx(Fx.MINE, p.team, p.id, (tx + 0.5f) * GameMap.T, (ty + 0.5f) * GameMap.T, 0, p.mineHits + 1));
                 if (++p.mineHits >= 4) { p.ore = true; p.mineHits = 0; }
             }
         } else {
@@ -310,6 +400,7 @@ public final class World {
             pr.team = p.team;
             pr.owner = p.id;
             pr.damage = c.damage;
+            pr.target = p.aimTarget;
             float sp = Projectile.speedOf(pr.type);
             pr.x = p.x + dx * (PR + 4);
             pr.y = p.y + dy * (PR + 4);
@@ -320,6 +411,15 @@ public final class World {
             pr.life = Projectile.lifeOf(pr.type) * (1f + 0.15f * pr.z);
             projectiles.add(pr);
         }
+    }
+
+    private void knock(Player e, float dx, float dy, float speed) {
+        float l = (float) Math.sqrt(dx * dx + dy * dy);
+        if (l < 0.01f) return;
+        e.knockX = dx / l * speed;
+        e.knockY = dy / l * speed;
+        e.knockTimer = 0.16f;
+        e.windup = 0; // un coup reçu interrompt la préparation
     }
 
     private void hitGate(int team, int dmg) {
@@ -340,16 +440,21 @@ public final class World {
         }
     }
 
-    private void damage(Player e, float amount, Player src) {
-        if (!e.alive) return;
+    private boolean damage(Player e, float amount, Player src) {
+        if (!e.alive || e.dashing()) return false;
+        if (src != null && src.bot && !e.bot) amount *= BOT_DMG[difficulty];
         e.hp -= amount;
-        e.hurtAnim = 0.15f;
+        e.hurtAnim = 0.2f;
+        emit(new Fx(Fx.HIT, e.team, e.id, e.x, e.y, 0, amount));
         if (e.hp <= 0) kill(e, src);
+        return true;
     }
 
     private void heal(Player e, float amount) {
         if (!e.alive) return;
+        float before = e.hp;
         e.hp = Math.min(e.cls.maxHp, e.hp + amount);
+        if (e.hp > before) emit(new Fx(Fx.HEAL, e.team, e.id, e.x, e.y, 0, e.hp - before));
     }
 
     private void kill(Player e, Player src) {
@@ -359,6 +464,10 @@ public final class World {
         e.deaths++;
         dropKing(e);
         e.ore = false;
+        e.windup = 0;
+        e.dashTimer = 0;
+        e.knockTimer = 0;
+        emit(new Fx(Fx.KO, e.team, e.id, e.x, e.y, 0, 0));
         if (src != null) {
             src.kills++;
             event(src.name + " a battu " + e.name);
@@ -383,6 +492,8 @@ public final class World {
             k.state = King.CARRIED;
             k.carrier = p.id;
             p.carrying = k.team;
+            p.windup = 0;
+            emit(new Fx(Fx.GRAB, p.team, p.id, p.x, p.y, 0, k.team));
             event(p.name + " enlève le Roi Patate " + ADJ[k.team] + " !");
         }
     }
@@ -390,6 +501,7 @@ public final class World {
     private void capture(Player p, King k) {
         score[p.team]++;
         p.carrying = -1;
+        emit(new Fx(Fx.CAPTURE, p.team, p.id, p.x, p.y, 0, 0));
         k.goHome();
         event(p.name + " livre le Roi " + ADJ[k.team] + " au trône ! (" + score[0] + " - " + score[1] + ")");
         if (score[p.team] >= WIN_SCORE) endMatch(p.team);
@@ -424,6 +536,20 @@ public final class World {
         for (int i = projectiles.size() - 1; i >= 0; i--) {
             Projectile pr = projectiles.get(i);
             pr.life -= DT;
+            if (pr.target >= 0 && pr.type != Projectile.HEAL) {
+                Player t = byId(pr.target);
+                if (t != null && t.alive) {
+                    // Tête chercheuse douce : corrige la trajectoire vers la cible visée
+                    float want = (float) Math.atan2(t.y - pr.y, t.x - pr.x);
+                    float cur = (float) Math.atan2(pr.vy, pr.vx);
+                    float d = angleDiff(want, cur);
+                    float maxTurn = 4.5f * DT;
+                    cur += Math.max(-maxTurn, Math.min(maxTurn, d));
+                    float sp = (float) Math.sqrt(pr.vx * pr.vx + pr.vy * pr.vy);
+                    pr.vx = (float) Math.cos(cur) * sp;
+                    pr.vy = (float) Math.sin(cur) * sp;
+                }
+            }
             float nx = pr.x + pr.vx * DT, ny = pr.y + pr.vy * DT;
             boolean dead = pr.life <= 0;
             boolean exploded = false;
@@ -447,7 +573,7 @@ public final class World {
                     }
                     if (e.team == pr.team) continue;
                     if (pr.type == Projectile.FIREBALL) { explode(pr, nx, ny); exploded = true; }
-                    else damage(e, pr.damage, byId(pr.owner));
+                    else if (damage(e, pr.damage, byId(pr.owner))) knock(e, pr.vx, pr.vy, 140f);
                     dead = true;
                     break;
                 }
@@ -468,7 +594,7 @@ public final class World {
             Player e = players.get(j);
             if (!e.alive || e.team == pr.team) continue;
             float d = dist(e.x, e.y, x, y);
-            if (d < 52) damage(e, pr.damage * (1f - d / 90f), owner);
+            if (d < 52 && damage(e, pr.damage * (1f - d / 90f), owner)) knock(e, e.x - x, e.y - y, 260f);
         }
         blasts.add(new float[]{x, y, 0.35f});
     }
@@ -501,6 +627,12 @@ public final class World {
     }
 
     // ------------------------------------------------------------------ utilitaires
+
+    public void emit(Fx f) {
+        fx.add(f);
+        fxRender.add(f);
+        if (fxRender.size() > 400) fxRender.subList(0, 200).clear();
+    }
 
     public void event(String s) {
         newEvents.add(s);

@@ -19,7 +19,12 @@ public final class HostSession extends LocalSession {
 
     public HostSession(String name, int teamSize, GameMap map, File apk, int versionCode, String versionName,
                        int gamePort, int apkPort) throws IOException {
-        super(name, teamSize, map);
+        this(name, teamSize, map, 1, apk, versionCode, versionName, gamePort, apkPort);
+    }
+
+    public HostSession(String name, int teamSize, GameMap map, int difficulty, File apk, int versionCode,
+                       String versionName, int gamePort, int apkPort) throws IOException {
+        super(name, teamSize, map, difficulty);
         ApkServer srv = null;
         if (apk != null && apk.isFile()) {
             srv = new ApkServer(apk, versionCode, versionName, apkPort);
