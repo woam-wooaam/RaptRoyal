@@ -2,7 +2,18 @@
 
 Jeu Android en 3D de combat en équipes (Rouge contre Bleu). Le but : enlever le **Roi Patate** de l'équipe adverse et le porter jusqu'à son propre trône. On change de classe en marchant sur un chapeau dans son château. Le jeu se joue en solo contre des bots ou à plusieurs en **LAN via le Wi-Fi**, et il intègre un **système de mise à jour**.
 
-Les personnages, les graphismes et le nom sont originaux : tous les modèles 3D sont construits en code (libGDX), sans aucun fichier externe.
+Le jeu, son nom, ses règles, ses cartes, son interface et le Roi Patate sont originaux. Les personnages et les décors 3D viennent des packs **KayKit** de Kay Lousberg (licence CC0, domaine public) et la police est **Lilita One** (licence SIL OFL) : voir `assets/licences/`.
+
+## Prise en main
+
+- **Pouce gauche** : bouger (le joystick apparaît sous le doigt).
+- **Bouton rouge** : attaquer la cible entourée de rouge (visée assistée). Glisser depuis le bouton pour viser soi-même : une ligne ou un cône s'affiche au sol.
+- **Bouton bleu** : roulade, invulnérable pendant 0,24 s, recharge 2,2 s.
+- **Zone rouge au sol** devant un ennemi : son coup arrive, il faut s'écarter.
+- **SAISIR** apparaît seulement quand le roi ennemi est à portée.
+- Une **balise lumineuse** et une flèche au sol montrent toujours l'objectif du moment.
+- Un tutoriel en 4 cartes s'affiche à la première partie (et peut être revu depuis « Comment jouer »).
+- Trois niveaux de difficulté des bots : Facile, Normal, Difficile.
 
 ## Cartes et relief
 

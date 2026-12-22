@@ -307,10 +307,11 @@ public final class Hud extends InputAdapter implements Disposable {
         sr.rect(x + r, y, rw - 2 * r, rh);
         sr.rect(x, y + r, r, rh - 2 * r);
         sr.rect(x + rw - r, y + r, r, rh - 2 * r);
-        sr.circle(x + r, y + r, r, 12);
-        sr.circle(x + rw - r, y + r, r, 12);
-        sr.circle(x + r, y + rh - r, r, 12);
-        sr.circle(x + rw - r, y + rh - r, r, 12);
+        // quarts de disque : aucun recouvrement, donc pas de coins plus foncés en transparence
+        sr.arc(x + r, y + r, r, 180, 90, 8);
+        sr.arc(x + rw - r, y + r, r, 270, 90, 8);
+        sr.arc(x + rw - r, y + rh - r, r, 0, 90, 8);
+        sr.arc(x + r, y + rh - r, r, 90, 90, 8);
     }
 
     // --- étiquettes accrochées au monde : barres de vie, noms, dégâts, socles de classe

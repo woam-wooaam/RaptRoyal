@@ -426,7 +426,9 @@ public class MainActivity extends Activity {
                         + "• Ouvrier : casse les portes, répare la tienne, extrait du minerai pour blinder ton roi "
                         + "(plus il est blindé, plus son voleur est lent).\n\n"
                         + "RELIEF : on monte par les pentes ; tirer d'en haut porte plus loin. "
-                        + "L'eau profonde ne se traverse que par les ponts.")
+                        + "L'eau profonde ne se traverse que par les ponts.\n\n"
+                        + "CRÉDITS : modèles 3D des personnages et décors KayKit par Kay Lousberg (licence CC0), "
+                        + "police Lilita One (licence SIL OFL). Licences complètes dans le dossier assets/licences.")
                 .setPositiveButton("OK", null)
                 .setNeutralButton("Revoir le tutoriel", (d, w) -> prefs.edit().putBoolean("tutoV2", false).apply())
                 .show();
