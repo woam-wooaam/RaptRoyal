@@ -266,7 +266,7 @@ public final class Hud extends InputAdapter implements Disposable {
         synchronized (lock) {
             World wd = session.world();
             if (wd == null) {
-                sr.begin(ShapeRenderer.ShapeType.Filled);
+                shapes(ShapeRenderer.ShapeType.Filled);
                 sr.setColor(0, 0, 0, 0.75f);
                 sr.rect(0, 0, w, h);
                 sr.end();
@@ -281,6 +281,13 @@ public final class Hud extends InputAdapter implements Disposable {
             drawControls(wd, me);
             drawOverlays(wd, me);
         }
+    }
+
+    /** SpriteBatch.end() coupe la transparence : on la réactive avant chaque série de formes. */
+    private void shapes(ShapeRenderer.ShapeType type) {
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        sr.begin(type);
     }
 
     private void text(BitmapFont f, String s, float x, float y, Color c, int align) {
@@ -309,7 +316,7 @@ public final class Hud extends InputAdapter implements Disposable {
     // --- étiquettes accrochées au monde : barres de vie, noms, dégâts, socles de classe
     private void drawWorldLabels(World wd, Player me) {
         GameMap m = wd.map;
-        sr.begin(ShapeRenderer.ShapeType.Filled);
+        shapes(ShapeRenderer.ShapeType.Filled);
         for (Player p : wd.players) {
             if (!p.alive || p == me) continue;
             scene.project(m, p.rx, p.ry, 1.75f, tmp);
@@ -333,7 +340,7 @@ public final class Hud extends InputAdapter implements Disposable {
         }
         // Socles de classe : nom au-dessus (dans son propre château)
         for (HatStand st : m.stands) {
-            if (me != null && st.team != me.team) continue;
+            if (me == null || st.team != me.team || World.dist(me.x, me.y, st.x, st.y) > 9 * GameMap.T) continue;
             scene.project(m, st.x, st.y, 1.75f, tmp);
             if (tmp.z > 1 || tmp.x < 0 || tmp.x > w || tmp.y < 0 || tmp.y > h) continue;
             boolean mine = me != null && me.cls == st.cls;
@@ -353,7 +360,7 @@ public final class Hud extends InputAdapter implements Disposable {
         GameMap m = wd.map;
         float cx = w / 2;
         String obj = objective(wd, me);
-        sr.begin(ShapeRenderer.ShapeType.Filled);
+        shapes(ShapeRenderer.ShapeType.Filled);
         // score
         sr.setColor(PANEL);
         roundRect(cx - 150 * u, h - 62 * u, 300 * u, 54 * u, 16 * u);
@@ -416,7 +423,7 @@ public final class Hud extends InputAdapter implements Disposable {
             if (near != null)
                 text(medium, "Reste sur le socle pour devenir " + near.cls.label, cx, 170 * u, GOLD, Align.center);
         }
-        text(small, m.name + " · " + session.statusLine(), 14 * u, 14 * u + 160 * u * 0 + 4 * u, new Color(1, 1, 1, 0.75f), Align.left);
+        text(small, m.name + " · " + session.statusLine(), 14 * u, 18 * u, new Color(1, 1, 1, 0.75f), Align.left);
         batch.end();
         drawKingArrows(wd, me);
     }
@@ -440,7 +447,7 @@ public final class Hud extends InputAdapter implements Disposable {
         GameMap m = wd.map;
         float mw = 150 * u, mh = mw * GameMap.H / GameMap.W;
         float ox = 58 * u, oy = h - 14 * u - mh, k = mw / (GameMap.W * GameMap.T);
-        sr.begin(ShapeRenderer.ShapeType.Filled);
+        shapes(ShapeRenderer.ShapeType.Filled);
         sr.setColor(PANEL);
         roundRect(ox - 5 * u, oy - 5 * u, mw + 10 * u, mh + 10 * u, 8 * u);
         float cw = mw / GameMap.W, ch = mh / GameMap.H;
@@ -461,7 +468,7 @@ public final class Hud extends InputAdapter implements Disposable {
         sr.end();
         float[] vb = scene.viewBounds;
         if (vb[2] > vb[0]) {
-            sr.begin(ShapeRenderer.ShapeType.Line);
+            shapes(ShapeRenderer.ShapeType.Line);
             sr.setColor(1, 1, 1, 0.7f);
             float x0 = Math.max(0, vb[0]) * k, x1 = Math.min(GameMap.W * GameMap.T, vb[2]) * k;
             float y0 = Math.max(0, vb[1]) * k, y1 = Math.min(GameMap.H * GameMap.T, vb[3]) * k;
@@ -493,7 +500,7 @@ public final class Hud extends InputAdapter implements Disposable {
 
     private void drawKingArrows(World wd, Player me) {
         if (me == null) return;
-        sr.begin(ShapeRenderer.ShapeType.Filled);
+        shapes(ShapeRenderer.ShapeType.Filled);
         for (King k : wd.kings) {
             float kx = k.state == King.CARRIED ? k.x : k.rx, ky = k.state == King.CARRIED ? k.y : k.ry;
             scene.project(wd.map, kx, ky, 1f, tmp);
@@ -523,7 +530,7 @@ public final class Hud extends InputAdapter implements Disposable {
             canGrab = ek.state != King.CARRIED && World.dist(me.x, me.y, ek.x, ek.y) < World.GRAB_DIST + 14;
         }
         grabVisible = carrying || canGrab;
-        sr.begin(ShapeRenderer.ShapeType.Filled);
+        shapes(ShapeRenderer.ShapeType.Filled);
         // joystick
         float sx = movePtr >= 0 ? moveOx : 135 * u, sy = movePtr >= 0 ? moveOy : 125 * u;
         sr.setColor(1, 1, 1, movePtr >= 0 ? 0.22f : 0.12f);
@@ -587,7 +594,7 @@ public final class Hud extends InputAdapter implements Disposable {
     private void drawOverlays(World wd, Player me) {
         float cx = w / 2, cy = h / 2;
         if (tutorial >= 0) {
-            sr.begin(ShapeRenderer.ShapeType.Filled);
+            shapes(ShapeRenderer.ShapeType.Filled);
             sr.setColor(0, 0, 0, 0.55f);
             sr.rect(0, 0, w, h);
             sr.setColor(new Color(0.13f, 0.1f, 0.24f, 0.97f));
@@ -608,7 +615,7 @@ public final class Hud extends InputAdapter implements Disposable {
             return;
         }
         if (wd.phase == World.ENDED) {
-            sr.begin(ShapeRenderer.ShapeType.Filled);
+            shapes(ShapeRenderer.ShapeType.Filled);
             sr.setColor(0, 0, 0, 0.55f);
             sr.rect(0, 0, w, h);
             sr.end();
@@ -623,7 +630,7 @@ public final class Hud extends InputAdapter implements Disposable {
             text(medium, "Nouvelle manche dans " + (int) Math.ceil(Math.max(0, wd.phaseTimer)) + " s", cx, cy - 56 * u, GOLD, Align.center);
             batch.end();
         } else if (me != null && !me.alive) {
-            sr.begin(ShapeRenderer.ShapeType.Filled);
+            shapes(ShapeRenderer.ShapeType.Filled);
             sr.setColor(0.2f, 0, 0, 0.35f);
             sr.rect(0, 0, w, h);
             sr.end();

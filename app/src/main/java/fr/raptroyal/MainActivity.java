@@ -5,16 +5,19 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -27,16 +30,20 @@ import fr.raptroyal.game.GameMap;
 import fr.raptroyal.net.LanDiscovery;
 import fr.raptroyal.net.Net;
 
-/** Menu principal construit en code (pas de fichiers de mise en page). */
+/** Menu principal : construit en code, avec la police du jeu et des boutons arrondis. */
 public class MainActivity extends Activity {
-    static final int BG = 0xFF1B1530, GOLD = 0xFFFFC94A, CARD = 0xFF2A2245;
+    static final int BG_TOP = 0xFF2B1B5A, BG_BOTTOM = 0xFF0E2A4F, GOLD = 0xFFFFC94A, CARD = 0xCC1A1238,
+            RED = 0xFFE8453C, BLUE = 0xFF3D7FE6, GREEN = 0xFF43A047, INK = 0xFF1E1236;
+    static final String[] DIFFICULTY = {"Facile", "Normal", "Difficile"};
 
     private SharedPreferences prefs;
     private EditText nameEdit;
-    private Button botsBtn, mapBtn;
-    private int teamSize, mapIdx;
-    private final String[] mapNames = new String[GameMap.BUILT_IN.length];
+    private TextView mapName, mapDesc, teamLabel, diffLabel;
+    private ImageView mapPreview;
+    private int teamSize, mapIdx, difficulty;
+    private final GameMap[] maps = new GameMap[GameMap.BUILT_IN.length];
     private float dp;
+    private Typeface font;
     private UpdateManager updater;
 
     @Override
@@ -44,78 +51,131 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("rapt", MODE_PRIVATE);
         updater = new UpdateManager(this);
+        dp = getResources().getDisplayMetrics().density;
+        try {
+            font = Typeface.createFromAsset(getAssets(), "fonts/LilitaOne-Regular.ttf");
+        } catch (RuntimeException e) {
+            font = Typeface.DEFAULT_BOLD;
+        }
         teamSize = prefs.getInt("teamSize", 4);
         mapIdx = Math.max(0, Math.min(GameMap.BUILT_IN.length - 1, prefs.getInt("map", 0)));
-        for (int i = 0; i < mapNames.length; i++) {
+        difficulty = Math.max(0, Math.min(2, prefs.getInt("difficulty", 1)));
+        for (int i = 0; i < maps.length; i++) {
             try {
-                mapNames[i] = GameMap.load(GameMap.BUILT_IN[i]).name;
-            } catch (RuntimeException e) {
-                mapNames[i] = GameMap.BUILT_IN[i];
+                maps[i] = GameMap.load(GameMap.BUILT_IN[i]);
+            } catch (RuntimeException ignored) {
             }
         }
-        dp = getResources().getDisplayMetrics().density;
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
         scroll.setFillViewport(true);
         scroll.setFitsSystemWindows(true);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
-        int pad = px(20);
-        col.setPadding(pad, pad, pad, pad);
-        scroll.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView title = label("RAPT ROYAL", 40, GOLD);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-        col.addView(label("Enlevez le Roi Patate adverse, protégez le vôtre !", 15, 0xFFE0D7FF));
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{BG_TOP, BG_BOTTOM}));
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
-        row.setPadding(0, px(14), 0, px(6));
-        TextView nl = label("Votre nom :", 15, 0xFFFFFFFF);
-        row.addView(nl);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(px(20), px(14), px(20), px(14));
+        scroll.addView(row, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // --- colonne gauche : titre, nom, gros bouton JOUER
+        LinearLayout left = column();
+        left.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView title = label("RAPT ROYAL", 46, GOLD);
+        title.setShadowLayer(px(4), 0, px(3), 0xFF000000);
+        left.addView(title);
+        left.addView(label("Enlève le Roi Patate adverse.\nProtège le tien !", 16, 0xFFE0D7FF));
+        LinearLayout nameRow = new LinearLayout(this);
+        nameRow.setGravity(Gravity.CENTER);
+        nameRow.setPadding(0, px(12), 0, px(4));
+        nameRow.addView(label("Ton nom ", 16, 0xFFFFFFFF));
         nameEdit = new EditText(this);
         nameEdit.setSingleLine(true);
         nameEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         nameEdit.setText(prefs.getString("name", "Joueur" + (int) (Math.random() * 90 + 10)));
         nameEdit.setTextColor(0xFFFFFFFF);
-        nameEdit.setMinWidth(px(180));
-        row.addView(nameEdit);
-        col.addView(row);
+        nameEdit.setTypeface(font);
+        nameEdit.setMinWidth(px(170));
+        nameEdit.setBackground(rounded(0x33FFFFFF, 12));
+        nameEdit.setPadding(px(12), px(8), px(12), px(8));
+        nameRow.addView(nameEdit);
+        left.addView(nameRow);
+        left.addView(bigButton("JOUER", GOLD, INK, 30, v -> startGame(GameActivity.MODE_SOLO, null, 0)));
+        left.addView(bigButton("Jouer à plusieurs (Wi-Fi)", BLUE, 0xFFFFFFFF, 19, v -> showMultiplayer()));
+        LinearLayout small = new LinearLayout(this);
+        small.setGravity(Gravity.CENTER);
+        small.addView(smallButton("Comment jouer", v -> showHelp()));
+        small.addView(smallButton("Mises à jour", v -> updater.checkOnline(false)));
+        left.addView(small);
+        TextView ver = label("Version " + BuildConfig.VERSION_NAME, 12, 0xFF9E95C7);
+        ver.setPadding(0, px(6), 0, 0);
+        left.addView(ver);
 
-        col.addView(button("⚔  Partie solo (contre les bots)", v -> startGame(GameActivity.MODE_SOLO, null, 0)));
-        col.addView(button("📡  Créer une partie LAN (Wi-Fi)", v -> startGame(GameActivity.MODE_HOST, null, 0)));
-        col.addView(button("🔍  Rejoindre une partie LAN", v -> showJoinDialog()));
-        botsBtn = button("", v -> {
-            teamSize = teamSize >= 8 ? 1 : teamSize + 1;
-            prefs.edit().putInt("teamSize", teamSize).apply();
-            updateBotsLabel();
-        });
-        updateBotsLabel();
-        col.addView(botsBtn);
-        mapBtn = button("", v -> {
-            mapIdx = (mapIdx + 1) % GameMap.BUILT_IN.length;
-            prefs.edit().putInt("map", mapIdx).apply();
-            updateMapLabel();
-        });
-        updateMapLabel();
-        col.addView(mapBtn);
-        col.addView(button("⬇  Mises à jour", v -> updater.checkOnline(false)));
-        col.addView(button("❓  Comment jouer", v -> showHelp()));
+        // --- colonne droite : carte, difficulté, joueurs
+        LinearLayout right = column();
+        right.setBackground(rounded(CARD, 22));
+        right.setPadding(px(16), px(14), px(16), px(14));
+        right.addView(sectionTitle("Carte"));
+        mapPreview = new ImageView(this);
+        mapPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        mapPreview.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(300), px(169));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        right.addView(mapPreview, lp);
+        LinearLayout mapRow = new LinearLayout(this);
+        mapRow.setGravity(Gravity.CENTER_VERTICAL);
+        mapRow.addView(arrow("◀", v -> { mapIdx = (mapIdx + maps.length - 1) % maps.length; updateMap(); }));
+        mapName = label("", 20, GOLD);
+        mapRow.addView(mapName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        mapRow.addView(arrow("▶", v -> { mapIdx = (mapIdx + 1) % maps.length; updateMap(); }));
+        right.addView(mapRow);
+        mapDesc = label("", 13, 0xFFCFC8E8);
+        right.addView(mapDesc);
+        right.addView(sectionTitle("Difficulté des bots"));
+        LinearLayout diffRow = new LinearLayout(this);
+        diffRow.setGravity(Gravity.CENTER_VERTICAL);
+        diffRow.addView(arrow("◀", v -> { difficulty = Math.max(0, difficulty - 1); updateOptions(); }));
+        diffLabel = label("", 18, 0xFFFFFFFF);
+        diffRow.addView(diffLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        diffRow.addView(arrow("▶", v -> { difficulty = Math.min(2, difficulty + 1); updateOptions(); }));
+        right.addView(diffRow);
+        right.addView(sectionTitle("Joueurs par équipe"));
+        LinearLayout teamRow = new LinearLayout(this);
+        teamRow.setGravity(Gravity.CENTER_VERTICAL);
+        teamRow.addView(arrow("−", v -> { teamSize = Math.max(1, teamSize - 1); updateOptions(); }));
+        teamLabel = label("", 18, 0xFFFFFFFF);
+        teamRow.addView(teamLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        teamRow.addView(arrow("+", v -> { teamSize = Math.min(8, teamSize + 1); updateOptions(); }));
+        right.addView(teamRow);
 
-        TextView ver = label("Version " + BuildConfig.VERSION_NAME + " (code " + BuildConfig.VERSION_CODE + ")", 12, 0xFF9E95C7);
-        ver.setPadding(0, px(14), 0, 0);
-        col.addView(ver);
+        row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rlp.leftMargin = px(18);
+        row.addView(right, rlp);
 
+        updateMap();
+        updateOptions();
         setContentView(scroll);
         if (savedInstanceState == null) updater.checkOnline(true);
     }
 
+    // ------------------------------------------------------------------ éléments d'interface
+
     private int px(float v) {
         return (int) (v * dp + 0.5f);
+    }
+
+    private GradientDrawable rounded(int color, float radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radiusDp * dp);
+        return d;
+    }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
     }
 
     private TextView label(String s, float size, int color) {
@@ -123,29 +183,106 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(size);
         t.setTextColor(color);
+        t.setTypeface(font);
         t.setGravity(Gravity.CENTER);
         return t;
     }
 
-    private Button button(String s, android.view.View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setTextSize(16);
-        b.setAllCaps(false);
+    private TextView sectionTitle(String s) {
+        TextView t = label(s, 14, 0xFF9E95C7);
+        t.setPadding(0, px(10), 0, px(2));
+        return t;
+    }
+
+    private TextView bigButton(String s, int bg, int fg, float size, View.OnClickListener l) {
+        TextView b = label(s, size, fg);
+        GradientDrawable d = rounded(bg, 22);
+        d.setStroke(px(3), 0x55000000);
+        b.setBackground(d);
+        b.setPadding(px(18), px(12), px(18), px(12));
         b.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(360), ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = px(6);
+        b.setClickable(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(320), ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = px(10);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
         b.setLayoutParams(lp);
         return b;
     }
 
-    private void updateBotsLabel() {
-        botsBtn.setText("👥  Joueurs par équipe (complétés par des bots) : " + teamSize);
+    private TextView smallButton(String s, View.OnClickListener l) {
+        TextView b = label(s, 14, 0xFFFFFFFF);
+        b.setBackground(rounded(0x33FFFFFF, 14));
+        b.setPadding(px(14), px(8), px(14), px(8));
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(px(5), px(12), px(5), 0);
+        b.setLayoutParams(lp);
+        return b;
     }
 
-    private void updateMapLabel() {
-        mapBtn.setText("🗺  Carte : " + mapNames[mapIdx]);
+    private TextView arrow(String s, View.OnClickListener l) {
+        TextView b = label(s, 20, INK);
+        b.setBackground(rounded(GOLD, 14));
+        b.setOnClickListener(l);
+        b.setLayoutParams(new LinearLayout.LayoutParams(px(44), px(40)));
+        return b;
     }
+
+    private void updateMap() {
+        prefs.edit().putInt("map", mapIdx).apply();
+        GameMap m = maps[mapIdx];
+        mapName.setText(m != null ? m.name : GameMap.BUILT_IN[mapIdx]);
+        mapDesc.setText(m != null ? m.description : "");
+        if (m != null) mapPreview.setImageBitmap(preview(m));
+    }
+
+    private void updateOptions() {
+        prefs.edit().putInt("teamSize", teamSize).putInt("difficulty", difficulty).apply();
+        diffLabel.setText(DIFFICULTY[difficulty]);
+        teamLabel.setText(teamSize + (teamSize > 1 ? " (complétés par des bots)" : " (toi contre 1 bot)"));
+    }
+
+    /** Aperçu de la carte vu de dessus. */
+    private static Bitmap preview(GameMap m) {
+        int s = 5;
+        Bitmap b = Bitmap.createBitmap(GameMap.W * s, GameMap.H * s, Bitmap.Config.ARGB_8888);
+        for (int y = 0; y < GameMap.H; y++)
+            for (int x = 0; x < GameMap.W; x++) {
+                int c = color(m, x, y);
+                for (int dy = 0; dy < s; dy++)
+                    for (int dx = 0; dx < s; dx++) b.setPixel(x * s + dx, y * s + dy, c);
+            }
+        for (int t = 0; t < 2; t++) {
+            int kx = (int) (m.kingHomeX[t] / GameMap.T) * s, ky = (int) (m.kingHomeY[t] / GameMap.T) * s;
+            for (int dy = -s; dy < 2 * s; dy++)
+                for (int dx = -s; dx < 2 * s; dx++)
+                    if (kx + dx >= 0 && ky + dy >= 0 && kx + dx < b.getWidth() && ky + dy < b.getHeight()) b.setPixel(kx + dx, ky + dy, GOLD);
+        }
+        return b;
+    }
+
+    private static int color(GameMap m, int x, int y) {
+        int h = m.height(x, y);
+        switch (m.at(x, y)) {
+            case GameMap.WALL: return 0xFF8D879B;
+            case GameMap.WATER: return 0xFF3FA0E0;
+            case GameMap.SHALLOW: return 0xFF6CC4E8;
+            case GameMap.TREE: return 0xFF2E7D32;
+            case GameMap.ORE: return 0xFFFFD54F;
+            case GameMap.FLOOR_RED: return 0xFFD8B8A0;
+            case GameMap.FLOOR_BLUE: return 0xFFA9B8D6;
+            case GameMap.BRIDGE: return 0xFFB98450;
+            case GameMap.GATE_RED: return RED;
+            case GameMap.GATE_BLUE: return BLUE;
+            case GameMap.SLOPE: return 0xFFC9B27A;
+            default: {
+                int g = Math.min(255, 0xC0 + h * 20);
+                return 0xFF000000 | ((0x6A + h * 18) << 16) | (g << 8) | (0x48 + h * 10);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ actions
 
     private String playerName() {
         String n = nameEdit.getText().toString().trim();
@@ -161,6 +298,7 @@ public class MainActivity extends Activity {
         i.putExtra(GameActivity.EXTRA_NAME, playerName());
         i.putExtra(GameActivity.EXTRA_TEAM_SIZE, teamSize);
         i.putExtra(GameActivity.EXTRA_MAP, GameMap.BUILT_IN[mapIdx]);
+        i.putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty);
         if (ip != null) {
             i.putExtra(GameActivity.EXTRA_IP, ip);
             i.putExtra(GameActivity.EXTRA_PORT, port);
@@ -168,7 +306,8 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
-    private void showJoinDialog() {
+    /** Écran « Jouer à plusieurs » : créer une partie ou rejoindre celles trouvées sur le Wi-Fi. */
+    private void showMultiplayer() {
         final LanDiscovery disc = new LanDiscovery();
         final WifiManager.MulticastLock lock = acquireMulticastLock();
         String error = null;
@@ -177,64 +316,33 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             error = e.getMessage();
         }
-
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = px(18);
-        box.setPadding(pad, px(8), pad, 0);
-        final TextView info = new TextView(this);
-        info.setTextSize(15);
-        info.setText(error == null ? "Recherche de parties sur le Wi-Fi…" : "Recherche automatique indisponible (" + error + ")");
+        LinearLayout box = column();
+        box.setPadding(px(20), px(16), px(20), px(10));
+        box.setBackground(rounded(0xFF1A1238, 0));
+        box.addView(label("Tous les téléphones doivent être sur le même Wi-Fi\n(ou sur le partage de connexion de l'un d'eux).", 14, 0xFFCFC8E8));
+        final AlertDialog[] dlg = new AlertDialog[1];
+        TextView create = bigButton("Créer une partie", GREEN, 0xFFFFFFFF, 20, v -> {
+            dlg[0].dismiss();
+            startGame(GameActivity.MODE_HOST, null, 0);
+        });
+        box.addView(create);
+        final TextView info = label(error == null ? "Recherche des parties…" : "Recherche automatique indisponible (" + error + ")", 15, GOLD);
+        info.setPadding(0, px(14), 0, px(4));
         box.addView(info);
-        final LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
+        final LinearLayout list = column();
         box.addView(list);
         final EditText ip = new EditText(this);
-        ip.setHint("ou IP de l'hôte (ex : 192.168.1.20)");
+        ip.setHint("Sinon : IP affichée chez l'hôte (ex : 192.168.1.20)");
         ip.setSingleLine(true);
+        ip.setTextColor(0xFFFFFFFF);
+        ip.setHintTextColor(0x88FFFFFF);
         ip.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         ip.setText(prefs.getString("lastIp", ""));
         box.addView(ip);
-
-        final AlertDialog d = new AlertDialog.Builder(this)
-                .setTitle("Rejoindre une partie")
-                .setView(box)
-                .setPositiveButton("Connexion par IP", null)
-                .setNegativeButton("Annuler", null)
-                .create();
-        final Handler h = new Handler(Looper.getMainLooper());
-        final String[] shownKey = {""};
-        final Runnable refresh = new Runnable() {
-            @Override
-            public void run() {
-                List<LanDiscovery.HostInfo> hosts = disc.list();
-                StringBuilder key = new StringBuilder();
-                for (LanDiscovery.HostInfo hi : hosts) key.append(hi.key()).append(';');
-                if (!key.toString().equals(shownKey[0])) {
-                    shownKey[0] = key.toString();
-                    list.removeAllViews();
-                    for (final LanDiscovery.HostInfo hi : hosts) {
-                        Button b = new Button(MainActivity.this);
-                        b.setAllCaps(false);
-                        boolean same = hi.versionCode == BuildConfig.VERSION_CODE && hi.protocol == Net.PROTOCOL;
-                        b.setText("Partie de " + hi.name + (hi.mapName.isEmpty() ? "" : " · " + hi.mapName)
-                                + " · " + hi.players + "/" + hi.max + " joueurs · v" + hi.versionName
-                                + (same ? "" : hi.versionCode > BuildConfig.VERSION_CODE ? "  (plus récente : MAJ proposée)" : "  (version plus ancienne)"));
-                        b.setOnClickListener(v -> {
-                            d.dismiss();
-                            startGame(GameActivity.MODE_JOIN, hi.ip, hi.port);
-                        });
-                        list.addView(b);
-                    }
-                    if (!hosts.isEmpty()) info.setText("Parties trouvées :");
-                }
-                h.postDelayed(this, 700);
-            }
-        };
-        d.setOnShowListener(di -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        box.addView(smallButton("Rejoindre cette IP", v -> {
             String s = ip.getText().toString().trim();
             if (s.isEmpty()) {
-                Toast.makeText(this, "Saisissez l'adresse IP affichée sur l'écran de l'hôte", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Saisis l'adresse IP affichée en bas de l'écran de l'hôte", Toast.LENGTH_SHORT).show();
                 return;
             }
             int port = Net.GAME_PORT;
@@ -247,15 +355,44 @@ public class MainActivity extends Activity {
                 }
             }
             prefs.edit().putString("lastIp", s).apply();
-            d.dismiss();
+            dlg[0].dismiss();
             startGame(GameActivity.MODE_JOIN, s, port);
         }));
-        d.setOnDismissListener(di -> {
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        dlg[0] = new AlertDialog.Builder(this).setView(sv).setNegativeButton("Fermer", null).create();
+        final Handler h = new Handler(Looper.getMainLooper());
+        final String[] shownKey = {""};
+        final Runnable refresh = new Runnable() {
+            @Override
+            public void run() {
+                List<LanDiscovery.HostInfo> hosts = disc.list();
+                StringBuilder key = new StringBuilder();
+                for (LanDiscovery.HostInfo hi : hosts) key.append(hi.key()).append(';');
+                if (!key.toString().equals(shownKey[0])) {
+                    shownKey[0] = key.toString();
+                    list.removeAllViews();
+                    for (final LanDiscovery.HostInfo hi : hosts) {
+                        boolean same = hi.versionCode == BuildConfig.VERSION_CODE && hi.protocol == Net.PROTOCOL;
+                        String txt = "Rejoindre " + hi.name + (hi.mapName.isEmpty() ? "" : " · " + hi.mapName)
+                                + " · " + hi.players + " joueur" + (hi.players > 1 ? "s" : "")
+                                + (same ? "" : hi.versionCode > BuildConfig.VERSION_CODE ? "\n(version plus récente : mise à jour proposée)" : "\n(version plus ancienne)");
+                        list.addView(bigButton(txt, GOLD, INK, 16, v -> {
+                            dlg[0].dismiss();
+                            startGame(GameActivity.MODE_JOIN, hi.ip, hi.port);
+                        }));
+                    }
+                    info.setText(hosts.isEmpty() ? "Recherche des parties…" : "Parties trouvées :");
+                }
+                h.postDelayed(this, 700);
+            }
+        };
+        dlg[0].setOnDismissListener(di -> {
             h.removeCallbacks(refresh);
             disc.stop();
             if (lock != null && lock.isHeld()) lock.release();
         });
-        d.show();
+        dlg[0].show();
         h.post(refresh);
     }
 
@@ -275,25 +412,23 @@ public class MainActivity extends Activity {
     private void showHelp() {
         new AlertDialog.Builder(this)
                 .setTitle("Comment jouer")
-                .setMessage("BUT : enlever le Roi Patate de l'équipe adverse et le porter jusqu'à votre trône. "
-                        + "3 livraisons = victoire (ou le meilleur score au bout de 8 minutes).\n\n"
-                        + "• Pouce gauche : se déplacer.\n"
-                        + "• Pouce droit : viser en glissant et attaquer. Un simple appui vise l'ennemi le plus proche.\n"
-                        + "• SAISIR : enlever le roi ennemi quand vous êtes dessus (le bouton clignote), ou le lâcher.\n\n"
-                        + "CLASSES : marchez sur un chapeau dans votre château.\n"
-                        + "• Guerrier : costaud, épée.\n• Archer : tir à distance.\n• Mage : boule de feu à zone.\n"
+                .setMessage("BUT : entre dans le château ennemi, attrape son Roi Patate et rapporte-le sur ton trône. "
+                        + "3 rois livrés = victoire. Suis la balise lumineuse : elle montre toujours quoi faire.\n\n"
+                        + "• Pouce gauche : bouger.\n"
+                        + "• Bouton rouge : attaquer la cible entourée de rouge (visée automatique). "
+                        + "Glisse depuis le bouton pour viser toi-même.\n"
+                        + "• Bouton bleu : ROULADE. Tu es intouchable pendant la roulade : parfait pour fuir.\n"
+                        + "• Zone rouge au sol devant un ennemi = il va frapper : écarte-toi !\n"
+                        + "• SAISIR apparaît quand le roi ennemi est à portée.\n\n"
+                        + "CLASSES : reste un instant sur un socle dans ton château.\n"
+                        + "• Guerrier : solide, gros coups.\n• Archer : tire de loin.\n• Mage : boule de feu à zone.\n"
                         + "• Soigneur : ses tirs soignent les alliés.\n"
-                        + "• Ouvrier : casse les portes, répare la vôtre, extrait du minerai (4 coups sur un rocher doré) "
-                        + "à rapporter au trône pour blinder votre roi : plus il est blindé, plus son porteur est lent.\n\n"
-                        + "La porte ennemie bloque l'entrée : détruisez-la ! Une porte détruite reste ouverte "
-                        + "tant qu'un ouvrier ne l'a pas entièrement réparée.\n\n"
-                        + "Si votre roi tombe par terre, touchez-le pour le renvoyer au château.\n\n"
-                        + "RELIEF : on ne grimpe pas une falaise, il faut passer par les pentes. Tirer depuis "
-                        + "les hauteurs porte plus loin, et les collines bloquent les tirs venus d'en bas. "
-                        + "L'eau peu profonde ralentit, l'eau profonde ne se traverse que par les ponts.\n\n"
-                        + "LAN : tous les appareils sur le même Wi-Fi (ou sur le point d'accès de l'hôte). "
-                        + "Si un joueur a une version plus ancienne, il peut télécharger celle de l'hôte directement.")
+                        + "• Ouvrier : casse les portes, répare la tienne, extrait du minerai pour blinder ton roi "
+                        + "(plus il est blindé, plus son voleur est lent).\n\n"
+                        + "RELIEF : on monte par les pentes ; tirer d'en haut porte plus loin. "
+                        + "L'eau profonde ne se traverse que par les ponts.")
                 .setPositiveButton("OK", null)
+                .setNeutralButton("Revoir le tutoriel", (d, w) -> prefs.edit().putBoolean("tutoV2", false).apply())
                 .show();
     }
 }

@@ -790,9 +790,10 @@ public final class Scene3D implements Disposable {
         }
         for (float[] b : w.blasts) {
             float f = Math.max(0, b[2] / 0.35f);
-            float s = 3.4f * (1.2f - f * 0.6f);
+            float s = 2.6f * (1.2f - f * 0.6f);
             ModelInstance mi = pooled(models.blast);
-            mi.transform.setToTranslation(sx(b[0]), groundY(m, b[0], b[1]) + 0.3f, sz(b[1])).scale(s, s * 0.7f, s);
+            mi.transform.setToTranslation(sx(b[0]), groundY(m, b[0], b[1]) + 0.3f, sz(b[1])).scale(s, s * 0.6f, s);
+            tint(mi, FIRE, 0.45f * f);
             if (f > 0.9f) particles.burst(sx(b[0]), groundY(m, b[0], b[1]) + 0.4f, sz(b[1]), 10, FIRE, 3.5f, 0.45f, 0.14f, 6f);
         }
     }
