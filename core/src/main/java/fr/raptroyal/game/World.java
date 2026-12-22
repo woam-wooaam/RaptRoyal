@@ -15,7 +15,8 @@ public final class World {
     public static final int WIN_SCORE = 3;
     public static final int PLAYING = 0, ENDED = 1;
     public static final float PR = 12f;
-    public static final float GRAB_DIST = 34f, CAPTURE_DIST = 52f, DROP_RETURN_TIME = 30f, RESPAWN_TIME = 7f;
+    public static final float GRAB_DIST = 34f, CAPTURE_DIST = 52f, DROP_RETURN_TIME = 30f, RESPAWN_TIME = 7f,
+            RESCUE_TIME = 2.5f, CONTEST_DIST = 70f;
     public static final String[] TEAM = {"Rouge", "Bleu"};
     public static final String[] ADJ = {"rouge", "bleu"};
     static final String[] BOT_NAMES = {"Gaston", "Bertille", "Fernand", "Odile", "Marcel", "Huguette", "Lucien",
@@ -195,7 +196,7 @@ public final class World {
     }
 
     public static float carrySpeedFactor(int armor) {
-        return Math.max(0.45f, 0.82f - 0.06f * armor);
+        return Math.max(0.6f, 0.95f - 0.05f * armor);
     }
 
     private void control(Player p) {
@@ -331,6 +332,19 @@ public final class World {
         float cone = manual ? 0.55f : 3.2f; // demi-angle en radians (manuel : ~30°, auto : tout autour)
         Player best = null;
         float bestScore = Float.MAX_VALUE;
+        if (p.cls == PlayerClass.SOIGNEUR) {
+            // Le soigneur vise d'abord l'allié le plus blessé, un ennemi seulement à défaut
+            for (int i = 0; i < players.size(); i++) {
+                Player a = players.get(i);
+                if (a == p || !a.alive || a.team != p.team) continue;
+                float frac = a.hp / a.cls.maxHp;
+                if (frac > 0.95f || dist(p.x, p.y, a.x, a.y) > range) continue;
+                float dir = (float) Math.atan2(a.y - p.y, a.x - p.x);
+                if (Math.abs(angleDiff(dir, p.angle)) > cone || !map.lineOfSight(p.x, p.y, a.x, a.y)) continue;
+                if (frac < bestScore) { bestScore = frac; best = a; }
+            }
+            if (best != null) return best;
+        }
         for (int i = 0; i < players.size(); i++) {
             Player e = players.get(i);
             if (!e.alive || e.team == p.team) continue;
@@ -488,6 +502,7 @@ public final class World {
         k.x = p.x;
         k.y = p.y;
         k.dropTimer = DROP_RETURN_TIME;
+        k.rescue = 0;
         p.carrying = -1;
     }
 
@@ -542,7 +557,7 @@ public final class World {
         for (int i = projectiles.size() - 1; i >= 0; i--) {
             Projectile pr = projectiles.get(i);
             pr.life -= DT;
-            if (pr.target >= 0 && pr.type != Projectile.HEAL) {
+            if (pr.target >= 0) {
                 Player t = byId(pr.target);
                 if (t != null && t.alive) {
                     // Tête chercheuse douce : corrige la trajectoire vers la cible visée
@@ -621,12 +636,20 @@ public final class World {
                     event("Le Roi " + ADJ[k.team] + " rentre seul au château");
                     continue;
                 }
+                // Sauvetage : un allié doit rester près du roi, sans ennemi autour
+                Player saver = null;
+                boolean contested = false;
                 for (Player p : players) {
-                    if (p.alive && p.team == k.team && dist(p.x, p.y, k.x, k.y) < GRAB_DIST) {
-                        k.goHome();
-                        event(p.name + " ramène le Roi " + ADJ[k.team] + " à la maison");
-                        break;
-                    }
+                    if (!p.alive) continue;
+                    float d = dist(p.x, p.y, k.x, k.y);
+                    if (p.team == k.team && d < GRAB_DIST) saver = p;
+                    if (p.team != k.team && d < CONTEST_DIST) contested = true;
+                }
+                if (saver == null) k.rescue = Math.max(0, k.rescue - DT);
+                else if (!contested) k.rescue += DT;
+                if (k.rescue >= RESCUE_TIME) {
+                    k.goHome();
+                    event(saver.name + " ramène le Roi " + ADJ[k.team] + " à la maison");
                 }
             }
         }

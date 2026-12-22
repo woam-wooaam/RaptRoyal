@@ -7,6 +7,8 @@ public final class King {
 
     public final int team;
     public float x, y, rx, ry, homeX, homeY, dropTimer;
+    /** Secondes de sauvetage accumulées quand le roi est au sol. */
+    public float rescue;
     public int state = HOME, carrier = -1, armor;
 
     public King(int team) {
@@ -19,5 +21,6 @@ public final class King {
         x = homeX;
         y = homeY;
         dropTimer = 0;
+        rescue = 0;
     }
 }

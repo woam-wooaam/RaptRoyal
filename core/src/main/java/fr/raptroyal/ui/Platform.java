@@ -9,6 +9,10 @@ public interface Platform {
 
     void markTutorialSeen();
 
+    default boolean soundOn() {
+        return true;
+    }
+
     /** Plateforme sans action réelle (captures d'écran). */
     Platform NONE = new Platform() {
         @Override

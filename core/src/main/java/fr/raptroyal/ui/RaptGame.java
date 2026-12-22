@@ -3,6 +3,7 @@ package fr.raptroyal.ui;
 import com.badlogic.gdx.ApplicationListener;
 import com.badlogic.gdx.Gdx;
 
+import fr.raptroyal.game.World;
 import fr.raptroyal.net.GameSession;
 import fr.raptroyal.scene.Scene3D;
 
@@ -13,6 +14,7 @@ public final class RaptGame implements ApplicationListener {
     private final Platform platform;
     public Scene3D scene;
     public Hud hud;
+    private Sounds sounds;
 
     public RaptGame(GameSession session, Object lock, Platform platform) {
         this.session = session;
@@ -25,6 +27,10 @@ public final class RaptGame implements ApplicationListener {
         scene = new Scene3D(session, lock);
         scene.create();
         hud = new Hud(session, lock, scene, platform);
+        if (platform.soundOn()) {
+            sounds = new Sounds();
+            scene.fxListener = sounds::onFx;
+        }
         resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         Gdx.input.setInputProcessor(hud);
     }
@@ -40,6 +46,12 @@ public final class RaptGame implements ApplicationListener {
         float dt = Math.min(Gdx.graphics.getDeltaTime(), 0.1f);
         scene.render(dt);
         hud.render(dt);
+        if (sounds != null) {
+            synchronized (lock) {
+                World w = session.world();
+                if (w != null) sounds.update(w, w.byId(session.localId()));
+            }
+        }
     }
 
     @Override
@@ -52,6 +64,7 @@ public final class RaptGame implements ApplicationListener {
 
     @Override
     public void dispose() {
+        if (sounds != null) sounds.dispose();
         hud.dispose();
         scene.dispose();
     }

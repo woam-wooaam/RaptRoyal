@@ -106,6 +106,13 @@ public class MainActivity extends Activity {
         small.setGravity(Gravity.CENTER);
         small.addView(smallButton("Comment jouer", v -> showHelp()));
         small.addView(smallButton("Mises à jour", v -> updater.checkOnline(false)));
+        final TextView[] sound = new TextView[1];
+        sound[0] = smallButton(prefs.getBoolean("sound", true) ? "Son : oui" : "Son : non", v -> {
+            boolean on = !prefs.getBoolean("sound", true);
+            prefs.edit().putBoolean("sound", on).apply();
+            sound[0].setText(on ? "Son : oui" : "Son : non");
+        });
+        small.addView(sound[0]);
         left.addView(small);
         TextView ver = label("Version " + BuildConfig.VERSION_NAME, 12, 0xFF9E95C7);
         ver.setPadding(0, px(6), 0, 0);
@@ -425,6 +432,7 @@ public class MainActivity extends Activity {
                         + "• Soigneur : ses tirs soignent les alliés.\n"
                         + "• Ouvrier : casse les portes, répare la tienne, extrait du minerai pour blinder ton roi "
                         + "(plus il est blindé, plus son voleur est lent).\n\n"
+                        + "Ton roi est à terre ? Reste 3 secondes près de lui, sans ennemi autour, pour le sauver.\n\n"
                         + "RELIEF : on monte par les pentes ; tirer d'en haut porte plus loin. "
                         + "L'eau profonde ne se traverse que par les ponts.\n\n"
                         + "CRÉDITS : modèles 3D des personnages et décors KayKit par Kay Lousberg (licence CC0), "

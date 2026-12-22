@@ -41,7 +41,7 @@ public class LocalSession implements GameSession {
             acc -= World.DT;
             beforeStep();
             Player me = world.byId(localId);
-            if (me != null) {
+            if (me != null && !me.bot) {
                 synchronized (local) {
                     me.input.set(local);
                 }

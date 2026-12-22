@@ -81,6 +81,11 @@ public class GameActivity extends AndroidApplication {
             }
 
             @Override
+            public boolean soundOn() {
+                return prefs.getBoolean("sound", true);
+            }
+
+            @Override
             public boolean tutorialSeen() {
                 return prefs.getBoolean("tutoV2", false);
             }

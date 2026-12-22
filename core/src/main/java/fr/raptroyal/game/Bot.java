@@ -201,12 +201,13 @@ final class Bot {
 
         if (ok.state == King.CARRIED) {
             Player c = w.byId(ok.carrier);
-            if (c != null && (p.role != WORKER || World.dist(p.x, p.y, c.x, c.y) < 400)) {
+            // Seuls les défenseurs et les bots proches poursuivent : les autres continuent d'attaquer
+            if (c != null && World.dist(p.x, p.y, c.x, c.y) < (p.role == DEFEND ? 900 : 260)) {
                 setGoal(p, c.x, c.y, 8);
                 return;
             }
         }
-        if (ok.state == King.DROPPED && (p.role == DEFEND || World.dist(p.x, p.y, ok.x, ok.y) < 700)) {
+        if (ok.state == King.DROPPED && (p.role == DEFEND || World.dist(p.x, p.y, ok.x, ok.y) < 350)) {
             setGoal(p, ok.x, ok.y, 4);
             return;
         }
