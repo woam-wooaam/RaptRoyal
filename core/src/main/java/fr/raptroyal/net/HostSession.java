@@ -70,6 +70,11 @@ public final class HostSession extends LocalSession {
         host.broadcast(frame);
     }
 
+    @Override
+    public void setPaused(boolean paused) {
+        // pas de pause quand d'autres joueurs sont connectés
+    }
+
     public int clientCount() {
         return host.clients.size();
     }

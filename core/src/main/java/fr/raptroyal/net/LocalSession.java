@@ -11,6 +11,12 @@ public class LocalSession implements GameSession {
     protected final int localId;
     protected final Input local = new Input();
     private float acc;
+    private volatile boolean paused;
+
+    @Override
+    public void setPaused(boolean paused) {
+        this.paused = paused;
+    }
 
     public LocalSession(String name, int teamSize, GameMap map) {
         this(name, teamSize, map, 1);
@@ -29,6 +35,7 @@ public class LocalSession implements GameSession {
     @Override
     public void update(float dt) {
         if (dt > 0.25f) dt = 0.25f;
+        if (paused) dt = 0;
         acc += dt;
         while (acc >= World.DT) {
             acc -= World.DT;

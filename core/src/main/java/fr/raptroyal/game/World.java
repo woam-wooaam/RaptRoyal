@@ -319,6 +319,12 @@ public final class World {
         return best;
     }
 
+    /** Cible que viserait une attaque maintenant (affichée par le rendu). */
+    public Player previewTarget(Player p, boolean manual) {
+        if (p == null || !p.alive || p.carrying >= 0) return null;
+        return aimAssist(p, manual);
+    }
+
     /** Visée assistée : choisit la cible la plus pertinente devant le joueur. */
     Player aimAssist(Player p, boolean manual) {
         float range = p.cls.attackRange() * 1.15f + (p.cls.melee() ? 10 : 0);

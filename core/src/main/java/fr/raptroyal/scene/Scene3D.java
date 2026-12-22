@@ -1,7 +1,7 @@
 package fr.raptroyal.scene;
 
-import com.badlogic.gdx.ApplicationListener;
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.PerspectiveCamera;
 import com.badlogic.gdx.graphics.g3d.Environment;
@@ -9,73 +9,111 @@ import com.badlogic.gdx.graphics.g3d.Material;
 import com.badlogic.gdx.graphics.g3d.Model;
 import com.badlogic.gdx.graphics.g3d.ModelBatch;
 import com.badlogic.gdx.graphics.g3d.ModelInstance;
+import com.badlogic.gdx.graphics.g3d.attributes.BlendingAttribute;
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight;
+import com.badlogic.gdx.graphics.g3d.model.Node;
+import com.badlogic.gdx.graphics.g3d.model.NodePart;
+import com.badlogic.gdx.graphics.g3d.shaders.DefaultShader;
+import com.badlogic.gdx.graphics.g3d.utils.AnimationController;
+import com.badlogic.gdx.graphics.g3d.utils.DefaultShaderProvider;
 import com.badlogic.gdx.math.Intersector;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Plane;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.math.collision.Ray;
 import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.Disposable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 
+import fr.raptroyal.game.Fx;
 import fr.raptroyal.game.GameMap;
 import fr.raptroyal.game.HatStand;
 import fr.raptroyal.game.King;
 import fr.raptroyal.game.Player;
+import fr.raptroyal.game.PlayerClass;
 import fr.raptroyal.game.Projectile;
 import fr.raptroyal.game.World;
 import fr.raptroyal.net.GameSession;
 
 /**
- * Rendu 3D d'une partie, vue plongeante qui suit le joueur local. Partagé entre Android et la
- * version ordinateur (captures d'écran). Le monde est lu sous le verrou fourni.
+ * Rendu 3D d'une partie : vue plongeante qui suit le joueur local, personnages animés,
+ * châteaux décorés, effets de combat. Le monde est lu sous le verrou fourni.
  */
-public final class Scene3D implements ApplicationListener {
+public final class Scene3D implements Disposable {
     static final float T = GameMap.T;
+    /** Hauteur des personnages, en cases. */
+    static final float CHAR_H = 1.25f;
 
     private final GameSession session;
     private final Object lock;
 
-    /** Position écran (pixels, origine en haut à gauche) des deux rois : x, y, visible(1/0). */
-    public final float[] kingScreen = new float[6];
+    public PerspectiveCamera cam;
     /** Zone du sol visible (coordonnées monde) : minX, minY, maxX, maxY. */
     public final float[] viewBounds = new float[4];
+    /** Textes flottants (dégâts, soins...) à dessiner par l'interface. */
+    public final List<Floater> floaters = new ArrayList<>();
+    /** État de visée fourni par l'interface (bouton d'attaque maintenu et glissé). */
+    public volatile boolean aiming;
+    public volatile float aimAngle;
+    private float shake;
 
-    private PerspectiveCamera cam;
+    public static final class Floater {
+        public float x, y, z, life = 1f;
+        public String text;
+        public int color;
+    }
+
     private ModelBatch batch;
     private Environment env;
     private Models models;
+    private Assets assets;
+    private Particles particles;
     private Model terrainModel;
     private ModelInstance terrain;
-    private String terrainMapId;
+    private String terrainKey;
     private final List<ModelInstance> statics = new ArrayList<>();
     private final List<GateView> gateViews = new ArrayList<>();
-    private final HashMap<Integer, PlayerView> playerViews = new HashMap<>();
+    private final List<StandView> standViews = new ArrayList<>();
+    private final HashMap<Integer, CharView> chars = new HashMap<>();
     private final ModelInstance[] kingInst = new ModelInstance[2];
     private final List<ModelInstance> pool = new ArrayList<>();
-    private final Array<ModelInstance> frame = new Array<>(false, 256);
+    private final List<Slash> slashes = new ArrayList<>();
+    private final Array<ModelInstance> frame = new Array<>(false, 512);
     private int poolUsed;
     private float time;
-    private float camX = -1, camY, camDist = 15f;
+    private float camX = -1, camY, camDist = 12.5f;
     private Float overrideX, overrideY;
     private float overrideDist = -1;
     private final Vector3 tmp = new Vector3();
     private final Plane ground = new Plane(new Vector3(0, 1, 0), 0);
 
     private static final class GateView {
-        int x, y, team;
-        boolean vertical;
+        int team;
         ModelInstance wood, rubble;
     }
 
-    private static final class PlayerView {
+    private static final class StandView {
+        ModelInstance figure;
+        AnimationController anim;
+    }
+
+    private static final class CharView {
         int team = -1, cls = -1;
-        ModelInstance body, hat, weapon, shadow, ring;
-        float lastX, lastY, moving;
+        ModelInstance inst, shadow, ring;
+        AnimationController anim;
+        String base = "";
+        float scale, lastX, lastY, speed, koTime;
+        boolean wasAlive = true;
+    }
+
+    private static final class Slash {
+        float x, y, z, angle, life, delay, size;
     }
 
     public Scene3D(GameSession session, Object lock) {
@@ -83,37 +121,46 @@ public final class Scene3D implements ApplicationListener {
         this.lock = lock;
     }
 
-    /** Captures d'écran : force la caméra sur un point (coordonnées monde) et une distance. */
     public void setCameraOverride(float x, float y, float dist) {
         overrideX = x;
         overrideY = y;
         overrideDist = dist;
     }
 
-    @Override
-    public void create() {
-        batch = new ModelBatch();
-        env = new Environment();
-        env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.55f, 0.55f, 0.6f, 1f));
-        env.add(new DirectionalLight().set(0.85f, 0.82f, 0.75f, -0.45f, -1f, -0.35f));
-        cam = new PerspectiveCamera(42, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-        cam.near = 0.5f;
-        cam.far = 200f;
-        models = new Models();
+    public void clearCameraOverride() {
+        overrideX = null;
+        overrideY = null;
     }
 
-    @Override
+    public void create() {
+        DefaultShader.Config cfg = new DefaultShader.Config();
+        cfg.numBones = 48;
+        cfg.numDirectionalLights = 1;
+        cfg.numPointLights = 0;
+        cfg.numSpotLights = 0;
+        batch = new ModelBatch(new DefaultShaderProvider(cfg));
+        env = new Environment();
+        env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.62f, 0.62f, 0.68f, 1f));
+        env.add(new DirectionalLight().set(0.78f, 0.74f, 0.66f, -0.4f, -1f, -0.45f));
+        cam = new PerspectiveCamera(40, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        cam.near = 0.5f;
+        cam.far = 220f;
+        models = new Models();
+        assets = new Assets();
+        particles = new Particles(models.cube, models.disc);
+        for (Assets.CharDef d : Assets.CHARS) assets.character(d.file); // préchargement
+    }
+
     public void resize(int width, int height) {
         cam.viewportWidth = width;
         cam.viewportHeight = height;
     }
 
-    // ------------------------------------------------------------------ positions
+    // ------------------------------------------------------------------ outils
 
     static float sx(float x) { return x / T; }
     static float sz(float y) { return y / T; }
 
-    /** Altitude 3D du sol sous un point du monde. */
     static float groundY(GameMap m, float x, float y) {
         float h = m.groundZ(x, y) * Terrain.LEVEL;
         byte t = m.at(GameMap.tileOf(x), GameMap.tileOf(y));
@@ -135,73 +182,207 @@ public final class Scene3D implements ApplicationListener {
         return mi;
     }
 
-    // ------------------------------------------------------------------ construction du décor
+    private static void tint(ModelInstance mi, Color c, float opacity) {
+        Material mat = mi.materials.get(0);
+        mat.set(ColorAttribute.createDiffuse(c));
+        BlendingAttribute b = (BlendingAttribute) mat.get(BlendingAttribute.Type);
+        if (b != null) b.opacity = opacity;
+    }
+
+    private void placeEnv(String name, float x, float y, float z, float yaw, float scale) {
+        ModelInstance mi = new ModelInstance(assets.env(name));
+        mi.transform.setToTranslation(x, y, z).rotate(Vector3.Y, yaw).scale(scale, scale, scale);
+        statics.add(mi);
+    }
+
+    private static int hash(int x, int y) {
+        int h = x * 73856093 ^ y * 19349663;
+        return (h ^ (h >>> 13)) & 0x7fffffff;
+    }
+
+    /** Masque les accessoires inutiles et colore la cape aux couleurs de l'équipe. */
+    private static void dress(ModelInstance mi, Assets.CharDef def, int team) {
+        for (String acc : Assets.ACCESSORIES) {
+            Node n = mi.getNode(acc, true);
+            if (n == null) continue;
+            boolean show = Arrays.asList(def.show).contains(acc);
+            for (NodePart np : n.parts) np.enabled = show;
+        }
+        for (String cape : Assets.CAPES) {
+            Node n = mi.getNode(cape, true);
+            if (n == null) continue;
+            for (NodePart np : n.parts) np.material = new Material("cape", ColorAttribute.createDiffuse(Models.TEAM[team]));
+        }
+    }
+
+    // ------------------------------------------------------------------ décor
 
     private void buildMap(GameMap m) {
         if (terrainModel != null) terrainModel.dispose();
         terrainModel = Terrain.build(m);
         terrain = new ModelInstance(terrainModel);
-        terrainMapId = m.id + "@" + System.identityHashCode(m);
+        terrainKey = m.id + "@" + System.identityHashCode(m);
         statics.clear();
         gateViews.clear();
+        standViews.clear();
+        String[] trees = {"tree_single_A", "tree_single_B", "trees_A_small", "trees_B_small"};
         for (int y = 0; y < GameMap.H; y++)
             for (int x = 0; x < GameMap.W; x++) {
                 byte t = m.at(x, y);
                 float bx = x + 0.5f, bz = y + 0.5f, by = m.height(x, y) * Terrain.LEVEL;
+                int h = hash(x, y);
                 if (t == GameMap.TREE) {
-                    ModelInstance mi = new ModelInstance(models.tree);
-                    float s = 0.85f + (((x * 31 + y * 17) % 7) / 20f);
-                    mi.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, (x * 47 + y * 13) % 360).scale(s, s, s);
-                    statics.add(mi);
+                    placeEnv(trees[h % trees.length], bx, by, bz, h % 360, 1.35f + (h % 5) * 0.08f);
                 } else if (t == GameMap.ORE) {
-                    ModelInstance mi = new ModelInstance(models.rock);
-                    mi.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, (x * 29 + y * 11) % 360);
-                    statics.add(mi);
+                    placeEnv("resource_stone", bx, by, bz, h % 360, 2.6f);
+                    placeEnv("rock_single_B", bx + 0.35f, by, bz - 0.25f, h % 180, 2f);
                 } else if (GameMap.gateTeam(t) >= 0) {
                     GateView g = new GateView();
-                    g.x = x;
-                    g.y = y;
                     g.team = GameMap.gateTeam(t);
-                    g.vertical = m.at(x, y - 1) == t || m.at(x, y + 1) == t;
+                    boolean vertical = m.at(x, y - 1) == t || m.at(x, y + 1) == t;
                     g.wood = new ModelInstance(models.gateWood);
-                    g.wood.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, g.vertical ? 0 : 90);
+                    g.wood.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, vertical ? 0 : 90);
                     g.rubble = new ModelInstance(models.rubble);
-                    g.rubble.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, (x * 37 + y * 23) % 360);
+                    g.rubble.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, h % 360);
                     gateViews.add(g);
+                } else if (t == GameMap.WATER && h % 9 == 0) {
+                    placeEnv(h % 2 == 0 ? "waterlily_A" : "waterlily_B", bx, by - Terrain.WATER_D + 0.01f, bz, h % 360, 2.2f);
+                } else if (t == GameMap.SHALLOW && h % 11 == 0) {
+                    placeEnv("waterplant_A", bx, by - Terrain.SHALLOW_D, bz, h % 360, 2.2f);
+                } else if (t == GameMap.GRASS && h % 37 == 0) {
+                    placeEnv(h % 2 == 0 ? "rock_single_A" : "rock_single_C", bx, by, bz, h % 360, 1.6f);
+                } else if (t == GameMap.BRIDGE) {
+                    rails(m, x, y, by);
                 }
             }
-        for (int team = 0; team < 2; team++) {
-            ModelInstance th = new ModelInstance(models.throne);
-            float tx = m.throneX[team], ty = m.throneY[team];
-            // Le trône tourne le dos au mur le plus proche (face à la porte)
-            float yaw = (float) Math.toDegrees(Math.atan2(m.gateX[team] - tx, m.gateY[team] - ty));
-            th.transform.setToTranslation(sx(tx), groundY(m, tx, ty), sz(ty)).rotate(Vector3.Y, yaw);
-            statics.add(th);
-        }
+        castles(m);
+        frameMountains();
         for (HatStand st : m.stands) {
             float gy = groundY(m, st.x, st.y);
             ModelInstance ped = new ModelInstance(models.pedestal);
             ped.transform.setToTranslation(sx(st.x), gy, sz(st.y));
             statics.add(ped);
             ModelInstance ring = new ModelInstance(models.standRing[st.team]);
-            ring.transform.setToTranslation(sx(st.x), gy + 0.25f, sz(st.y));
+            ring.transform.setToTranslation(sx(st.x), gy + 0.05f, sz(st.y));
             statics.add(ring);
-            ModelInstance hat = new ModelInstance(models.hat[st.cls.ordinal()]);
-            hat.transform.setToTranslation(sx(st.x), gy + 0.32f, sz(st.y)).rotate(Vector3.Y, 0);
-            statics.add(hat);
+            // Statue de la classe sur son socle : on voit tout de suite ce qu'on va devenir
+            Assets.CharDef def = Assets.CHARS[st.cls.ordinal()];
+            StandView sv = new StandView();
+            sv.figure = new ModelInstance(assets.character(def.file));
+            dress(sv.figure, def, st.team);
+            float s = 0.8f * CHAR_H / assets.height(def.file);
+            float yaw = (float) Math.toDegrees(Math.atan2(m.kingHomeX[st.team] - st.x, m.kingHomeY[st.team] - st.y));
+            sv.figure.transform.setToTranslation(sx(st.x), gy + 0.24f, sz(st.y)).rotate(Vector3.Y, yaw).scale(s, s, s);
+            sv.anim = new AnimationController(sv.figure);
+            sv.anim.animate(def.idle, -1, 1f, null, 0f);
+            standViews.add(sv);
+        }
+        for (int team = 0; team < 2; team++) {
+            ModelInstance th = new ModelInstance(models.throne);
+            float tx = m.throneX[team], ty = m.throneY[team];
+            float yaw = (float) Math.toDegrees(Math.atan2(m.gateX[team] - tx, m.gateY[team] - ty));
+            float gy = groundY(m, tx, ty);
+            th.transform.setToTranslation(sx(tx), gy, sz(ty)).rotate(Vector3.Y, yaw);
+            statics.add(th);
+            String flag = team == 0 ? "flag_red" : "flag_blue";
+            placeEnv(flag, sx(tx) - 0.9f, gy, sz(ty) - 0.9f, yaw, 4.5f);
+            placeEnv(flag, sx(tx) + 0.9f, gy, sz(ty) - 0.9f, yaw, 4.5f);
         }
         for (int t = 0; t < 2; t++) kingInst[t] = new ModelInstance(models.king[t]);
-        playerViews.clear();
+        chars.clear();
+    }
+
+    private void rails(GameMap m, int x, int y, float by) {
+        float bx = x + 0.5f, bz = y + 0.5f;
+        if (isWater(m.at(x, y - 1))) addRail(bx, by, y + 0.05f, 0);
+        if (isWater(m.at(x, y + 1))) addRail(bx, by, y + 0.95f, 0);
+        if (isWater(m.at(x - 1, y))) addRail(x + 0.05f, by, bz, 90);
+        if (isWater(m.at(x + 1, y))) addRail(x + 0.95f, by, bz, 90);
+    }
+
+    private static boolean isWater(byte t) {
+        return t == GameMap.WATER || t == GameMap.SHALLOW;
+    }
+
+    private void addRail(float x, float y, float z, float yaw) {
+        ModelInstance r = new ModelInstance(models.rail);
+        r.transform.setToTranslation(x, y, z).rotate(Vector3.Y, yaw);
+        statics.add(r);
+    }
+
+    /** Tours aux coins des châteaux et de part et d'autre de la porte, accessoires dans la cour. */
+    private void castles(GameMap m) {
+        for (int team = 0; team < 2; team++) {
+            byte floor = team == 0 ? GameMap.FLOOR_RED : GameMap.FLOOR_BLUE;
+            int x0 = GameMap.W, y0 = GameMap.H, x1 = -1, y1 = -1;
+            for (int y = 0; y < GameMap.H; y++)
+                for (int x = 0; x < GameMap.W; x++)
+                    if (m.at(x, y) == floor) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+            if (x1 < 0) continue;
+            String tower = team == 0 ? "building_tower_B_red" : "building_tower_B_blue";
+            String small = team == 0 ? "building_tower_A_red" : "building_tower_A_blue";
+            float base = m.height(x0, y0) * Terrain.LEVEL;
+            int[][] corners = {{x0 - 1, y0 - 1}, {x1 + 1, y0 - 1}, {x0 - 1, y1 + 1}, {x1 + 1, y1 + 1}};
+            for (int[] c : corners) placeEnv(tower, c[0] + 0.5f, base, c[1] + 0.5f, 0, 1.3f);
+            int gx0 = GameMap.W, gy0 = GameMap.H, gx1 = -1, gy1 = -1;
+            for (int[] g : m.gateTiles)
+                if (g[2] == team) { gx0 = Math.min(gx0, g[0]); gy0 = Math.min(gy0, g[1]); gx1 = Math.max(gx1, g[0]); gy1 = Math.max(gy1, g[1]); }
+            if (gx1 >= 0) {
+                if (gx0 == gx1) {
+                    placeEnv(small, gx0 + 0.5f, base, gy0 - 0.5f, 0, 1.1f);
+                    placeEnv(small, gx0 + 0.5f, base, gy1 + 1.5f, 0, 1.1f);
+                } else {
+                    placeEnv(small, gx0 - 0.5f, base, gy0 + 0.5f, 0, 1.1f);
+                    placeEnv(small, gx1 + 1.5f, base, gy0 + 0.5f, 0, 1.1f);
+                }
+            }
+            String[] props = {"barrel", "crate_A_big", "weaponrack", "bucket_arrows", "sack", "barrel"};
+            int placed = 0;
+            for (int y = y0; y <= y1 && placed < 10; y++)
+                for (int x = x0; x <= x1 && placed < 10; x++) {
+                    if (m.at(x, y) != floor) continue;
+                    boolean nearWall = m.at(x - 1, y) == GameMap.WALL || m.at(x + 1, y) == GameMap.WALL
+                            || m.at(x, y - 1) == GameMap.WALL || m.at(x, y + 1) == GameMap.WALL;
+                    if (!nearWall || nearSomething(m, x, y)) continue;
+                    int h = hash(x, y);
+                    if (h % 4 != 0) continue;
+                    placeEnv(props[h % props.length], x + 0.5f, m.height(x, y) * Terrain.LEVEL, y + 0.5f, h % 360, 2.4f);
+                    placed++;
+                }
+        }
+    }
+
+    private static boolean nearSomething(GameMap m, int x, int y) {
+        float cx = (x + 0.5f) * T, cy = (y + 0.5f) * T;
+        for (HatStand s : m.stands) if (World.dist(cx, cy, s.x, s.y) < 2.2f * T) return true;
+        for (int t = 0; t < 2; t++) {
+            if (World.dist(cx, cy, m.throneX[t], m.throneY[t]) < 3f * T) return true;
+            if (World.dist(cx, cy, m.gateX[t], m.gateY[t]) < 3f * T) return true;
+            for (int i = 0; i < m.spawnX[t].length; i++) if (World.dist(cx, cy, m.spawnX[t][i], m.spawnY[t][i]) < 1.5f * T) return true;
+        }
+        return false;
+    }
+
+    /** Montagnes et collines boisées tout autour de la carte. */
+    private void frameMountains() {
+        String[] big = {"mountain_A_grass_trees", "mountain_B_grass_trees", "mountain_C_grass", "hills_A_trees", "hills_B_trees"};
+        int i = 0;
+        for (float x = -2; x <= GameMap.W + 2; x += 3.2f, i++) {
+            placeEnv(big[i % big.length], x, -0.2f, -2.6f, i * 47 % 360, 2.6f + (i % 3) * 0.4f);
+            placeEnv(big[(i + 2) % big.length], x + 1.5f, -0.2f, GameMap.H + 2.6f, i * 31 % 360, 2.6f + (i % 2) * 0.5f);
+        }
+        for (float z = 0; z <= GameMap.H; z += 3.2f, i++) {
+            placeEnv(big[i % big.length], -2.6f, -0.2f, z, i * 53 % 360, 2.8f);
+            placeEnv(big[(i + 1) % big.length], GameMap.W + 2.6f, -0.2f, z + 1.5f, i * 17 % 360, 2.8f);
+        }
     }
 
     // ------------------------------------------------------------------ image
 
-    @Override
-    public void render() {
-        float dt = Math.min(Gdx.graphics.getDeltaTime(), 0.1f);
+    public void render(float dt) {
         time += dt;
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
-        Gdx.gl.glClearColor(0.43f, 0.68f, 0.86f, 1f);
+        Gdx.gl.glClearColor(0.55f, 0.78f, 0.95f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
         frame.clear();
         poolUsed = 0;
@@ -209,31 +390,39 @@ public final class Scene3D implements ApplicationListener {
             World w = session.world();
             if (w == null) return;
             GameMap m = w.map;
-            if (terrain == null || !terrainMapId.equals(m.id + "@" + System.identityHashCode(m))) buildMap(m);
-            placeCamera(w);
+            if (terrain == null || !terrainKey.equals(m.id + "@" + System.identityHashCode(m))) buildMap(m);
+            consumeFx(w);
+            placeCamera(w, dt);
             frame.add(terrain);
             for (ModelInstance mi : statics) frame.add(mi);
+            for (StandView sv : standViews) {
+                sv.anim.update(dt);
+                frame.add(sv.figure);
+            }
             for (GateView g : gateViews) {
                 if (m.gateBroken[g.team]) {
                     frame.add(g.rubble);
                 } else {
                     float hp = m.gateHp[g.team] / (float) GameMap.GATE_MAX_HP;
-                    Material mat = g.wood.materials.get(0);
-                    mat.set(ColorAttribute.createDiffuse(0.45f + 0.55f * hp, 0.45f + 0.55f * hp, 0.45f + 0.55f * hp, 1f));
+                    g.wood.materials.get(0).set(ColorAttribute.createDiffuse(0.5f + 0.5f * hp, 0.45f + 0.55f * hp, 0.45f + 0.55f * hp, 1f));
                     frame.add(g.wood);
                 }
             }
             drawKings(w);
-            drawPlayers(w);
+            drawCharacters(w, dt);
+            drawGuides(w);
             drawProjectiles(w);
-            computeOverlay(w);
+            drawSlashes(dt);
+            updateFloaters(dt);
+            computeView();
         }
+        particles.update(dt, frame);
         batch.begin(cam);
         batch.render(frame, env);
         batch.end();
     }
 
-    private void placeCamera(World w) {
+    private void placeCamera(World w, float dt) {
         GameMap m = w.map;
         Player me = w.byId(session.localId());
         float tx, ty;
@@ -242,23 +431,25 @@ public final class Scene3D implements ApplicationListener {
             ty = overrideY;
             camDist = overrideDist;
         } else if (me != null) {
-            tx = me.rx;
-            ty = me.ry;
-            camDist = 14f;
+            // Légère avance dans la direction du regard : on voit ce qui arrive
+            tx = me.rx + (float) Math.cos(me.angle) * 24f;
+            ty = me.ry + (float) Math.sin(me.angle) * 24f;
+            camDist = 12.5f;
         } else {
             tx = GameMap.W * T / 2;
             ty = GameMap.H * T / 2;
         }
         if (camX < 0 || overrideX != null) { camX = tx; camY = ty; }
         else {
-            float k = 1f - (float) Math.exp(-Gdx.graphics.getDeltaTime() * 10f);
+            float k = 1f - (float) Math.exp(-dt * 6f);
             camX += (tx - camX) * k;
             camY += (ty - camY) * k;
         }
+        shake = Math.max(0, shake - dt * 3f);
+        float jx = shake > 0 ? MathUtils.random(-1f, 1f) * shake * 0.2f : 0, jz = shake > 0 ? MathUtils.random(-1f, 1f) * shake * 0.2f : 0;
         float gy = groundY(m, camX, camY);
-        // Vue plongeante à ~58° : on voit le terrain de haut, les personnages de trois-quarts.
-        float pitch = (float) Math.toRadians(58);
-        float px = sx(camX), pz = sz(camY);
+        float pitch = (float) Math.toRadians(56);
+        float px = sx(camX) + jx, pz = sz(camY) + jz;
         cam.position.set(px, gy + camDist * (float) Math.sin(pitch), pz + camDist * (float) Math.cos(pitch));
         cam.up.set(0, 1, 0);
         cam.direction.set(0, 0, -1);
@@ -266,99 +457,314 @@ public final class Scene3D implements ApplicationListener {
         cam.update();
     }
 
+    // ------------------------------------------------------------------ effets
+
+    private void floater(float x, float y, float z, String text, int color) {
+        Floater f = new Floater();
+        f.x = x;
+        f.y = y;
+        f.z = z;
+        f.text = text;
+        f.color = color;
+        floaters.add(f);
+        if (floaters.size() > 40) floaters.remove(0);
+    }
+
+    private void updateFloaters(float dt) {
+        for (Iterator<Floater> it = floaters.iterator(); it.hasNext(); ) {
+            Floater f = it.next();
+            f.life -= dt * 0.9f;
+            f.y += dt * 0.9f;
+            if (f.life <= 0) it.remove();
+        }
+    }
+
+    private static final Color SPARK = new Color(1f, 0.95f, 0.6f, 1f), DUST = new Color(0.85f, 0.8f, 0.7f, 0.8f),
+            HEALC = new Color(0.4f, 1f, 0.6f, 1f), WOODC = new Color(0.55f, 0.36f, 0.18f, 1f),
+            STONEC = new Color(0.6f, 0.58f, 0.62f, 1f), GOLDC = new Color(1f, 0.82f, 0.25f, 1f),
+            SMOKE = new Color(0.9f, 0.9f, 0.92f, 0.9f), FIRE = new Color(1f, 0.55f, 0.1f, 1f),
+            DANGER = new Color(1f, 0.2f, 0.15f, 1f), TARGET = new Color(1f, 0.3f, 0.2f, 1f);
+
+    private void consumeFx(World w) {
+        GameMap m = w.map;
+        int me = session.localId();
+        for (Fx f : w.fxRender) {
+            float x = sx(f.x), z = sz(f.y), y = groundY(m, f.x, f.y);
+            CharView v = chars.get((int) f.who);
+            boolean animOk = v != null && v.anim != null && v.koTime <= 0;
+            switch (f.type) {
+                case Fx.SWING: {
+                    if (animOk) playAttack(v);
+                    Player p = w.byId(f.who);
+                    Slash s = new Slash();
+                    s.x = x;
+                    s.z = z;
+                    s.y = y + 0.55f;
+                    s.angle = f.a;
+                    s.delay = p != null && p.bot ? 0.26f : 0.16f;
+                    s.life = 0.22f;
+                    s.size = p != null && p.cls == PlayerClass.GUERRIER ? 1.5f : 1.2f;
+                    slashes.add(s);
+                    break;
+                }
+                case Fx.SHOOT:
+                    if (animOk) playAttack(v);
+                    break;
+                case Fx.HIT:
+                    particles.burst(x, y + 0.6f, z, 9, SPARK, 3.2f, 0.35f, 0.09f, 9f);
+                    floater(x, y + 1.6f, z, "-" + Math.round(f.v), f.who == me ? 0xFF5252 : 0xFFFFFF);
+                    if (f.who == me) shake = Math.min(1f, shake + 0.6f);
+                    if (animOk) v.anim.action("Hit_A", 1, 2f, null, 0.05f);
+                    break;
+                case Fx.HEAL:
+                    for (int i = 0; i < 6; i++)
+                        particles.spawn(x + MathUtils.random(-0.3f, 0.3f), y + 0.3f, z + MathUtils.random(-0.3f, 0.3f),
+                                0, 1.4f, 0, 0.7f, 0.1f, HEALC, 0, 0, false);
+                    floater(x, y + 1.6f, z, "+" + Math.round(f.v), 0x69F0AE);
+                    break;
+                case Fx.KO:
+                    particles.burst(x, y + 0.4f, z, 14, SMOKE, 2.2f, 0.7f, 0.22f, 1f);
+                    break;
+                case Fx.GATE:
+                    particles.burst(x, y + 0.8f, z, 8, f.v > 0 ? GOLDC : WOODC, 2.8f, 0.5f, 0.12f, 9f);
+                    break;
+                case Fx.MINE:
+                    particles.burst(x, y + 0.5f, z, 7, f.v >= 4 ? GOLDC : STONEC, 2.6f, 0.5f, 0.1f, 9f);
+                    if (f.v >= 4) floater(x, y + 1.4f, z, "Minerai !", 0xFFD54F);
+                    break;
+                case Fx.DASH:
+                    for (int i = 0; i < 5; i++)
+                        particles.spawn(x + MathUtils.random(-0.2f, 0.2f), y + 0.1f, z + MathUtils.random(-0.2f, 0.2f),
+                                0, 0.4f, 0, 0.45f, 0.18f, DUST, 0, 1.5f, false);
+                    if (animOk) v.anim.action("Dodge_Forward", 1, 1.8f, null, 0.05f);
+                    break;
+                case Fx.GRAB:
+                case Fx.CAPTURE:
+                case Fx.CLASS:
+                case Fx.ARMOR: {
+                    Color c = f.type == Fx.CLASS ? Models.TEAM[Math.max(0, Math.min(1, f.team))] : GOLDC;
+                    particles.burst(x, y + 0.8f, z, f.type == Fx.CAPTURE ? 30 : 14, c, 3f, 0.8f, 0.1f, 4f);
+                    if (f.type == Fx.CLASS && f.who == me) floater(x, y + 1.7f, z, PlayerClass.V[(int) f.v].label + " !", 0xFFE082);
+                    if (f.type == Fx.ARMOR) floater(x, y + 1.7f, z, "Armure " + Math.round(f.v), 0xCFD8DC);
+                    if (f.type == Fx.GRAB && animOk) v.anim.action("PickUp", 1, 2f, null, 0.05f);
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        w.fxRender.clear();
+    }
+
+    private void playAttack(CharView v) {
+        Assets.CharDef def = Assets.CHARS[v.cls];
+        v.anim.action(def.attack, 1, def.attackSpeed, null, 0.05f);
+    }
+
+    private void drawSlashes(float dt) {
+        for (Iterator<Slash> it = slashes.iterator(); it.hasNext(); ) {
+            Slash s = it.next();
+            if (s.delay > 0) { s.delay -= dt; continue; }
+            s.life -= dt;
+            if (s.life <= 0) { it.remove(); continue; }
+            float f = s.life / 0.22f;
+            ModelInstance mi = pooled(models.slash);
+            float yaw = (float) Math.toDegrees(Math.atan2(Math.cos(s.angle), Math.sin(s.angle)));
+            float sc = s.size * (1.15f - 0.25f * f);
+            mi.transform.setToTranslation(s.x, s.y, s.z).rotate(Vector3.Y, yaw + (1 - f) * 40f - 20f).scale(sc, 1, sc);
+            tint(mi, Color.WHITE, 0.85f * f);
+        }
+    }
+
+    // ------------------------------------------------------------------ rois
+
     private void drawKings(World w) {
         GameMap m = w.map;
         for (King k : w.kings) {
             ModelInstance mi = kingInst[k.team];
-            float x, y, lift = 0, scale = 1.3f;
+            float x, y, lift = 0, scale = 1.45f;
             if (k.state == King.CARRIED) {
                 Player c = w.byId(k.carrier);
                 if (c == null) continue;
                 x = c.rx;
                 y = c.ry;
-                lift = 0.95f;
-                scale = 0.85f;
+                lift = CHAR_H * 0.95f + 0.05f * Math.abs(MathUtils.sin(time * 9));
+                scale = 1.05f;
             } else {
                 x = k.rx;
                 y = k.ry;
-                if (k.state == King.DROPPED) lift = 0.05f + 0.06f * (float) Math.abs(Math.sin(time * 4));
+                if (k.state == King.DROPPED) lift = 0.05f + 0.1f * Math.abs(MathUtils.sin(time * 4));
             }
             float gy = groundY(m, x, y) + lift;
-            float yaw = k.state == King.HOME ? (float) Math.toDegrees(Math.atan2(m.gateX[k.team] - x, m.gateY[k.team] - y)) : time * 40f;
-            if (k.state == King.CARRIED) yaw = 0;
+            float yaw = k.state == King.HOME ? (float) Math.toDegrees(Math.atan2(m.gateX[k.team] - x, m.gateY[k.team] - y))
+                    : k.state == King.DROPPED ? time * 60f : 0;
             mi.transform.setToTranslation(sx(x), gy, sz(y)).rotate(Vector3.Y, yaw).scale(scale, scale, scale);
             frame.add(mi);
             if (k.state != King.CARRIED) {
                 ModelInstance sh = pooled(models.shadow);
-                sh.transform.setToTranslation(sx(x), groundY(m, x, y) + 0.02f, sz(y)).scale(1.3f, 1f, 1.3f);
+                sh.transform.setToTranslation(sx(x), groundY(m, x, y) + 0.02f, sz(y)).scale(1.5f, 1f, 1.5f);
             }
             for (int i = 0; i < k.armor; i++) {
                 ModelInstance pl = pooled(models.armorPlate);
                 double a = i * Math.PI * 2 / King.MAX_ARMOR;
-                float r = 0.36f * scale;
-                pl.transform.setToTranslation(sx(x) + (float) Math.sin(a) * r, gy + 0.42f * scale, sz(y) + (float) Math.cos(a) * r)
+                float r = 0.4f * scale;
+                pl.transform.setToTranslation(sx(x) + (float) Math.sin(a) * r, gy + 0.45f * scale, sz(y) + (float) Math.cos(a) * r)
                         .rotate(Vector3.Y, (float) Math.toDegrees(a)).scale(scale, scale, scale);
             }
         }
     }
 
-    private void drawPlayers(World w) {
+    // ------------------------------------------------------------------ personnages
+
+    private void drawCharacters(World w, float dt) {
         GameMap m = w.map;
         int me = session.localId();
-        for (Iterator<Integer> it = playerViews.keySet().iterator(); it.hasNext(); )
+        for (Iterator<Integer> it = chars.keySet().iterator(); it.hasNext(); )
             if (w.byId(it.next()) == null) it.remove();
         for (Player p : w.players) {
-            PlayerView v = playerViews.get(p.id);
+            CharView v = chars.get(p.id);
             if (v == null) {
-                v = new PlayerView();
+                v = new CharView();
                 v.lastX = p.rx;
                 v.lastY = p.ry;
                 v.shadow = new ModelInstance(models.shadow);
                 v.ring = new ModelInstance(models.ring);
-                playerViews.put(p.id, v);
+                chars.put(p.id, v);
             }
-            if (v.team != p.team) {
+            if (v.team != p.team || v.cls != p.cls.ordinal()) {
                 v.team = p.team;
-                v.body = new ModelInstance(models.body[p.team]);
-            }
-            if (v.cls != p.cls.ordinal()) {
                 v.cls = p.cls.ordinal();
-                v.hat = new ModelInstance(models.hat[v.cls]);
-                v.weapon = new ModelInstance(models.weapon[v.cls]);
+                Assets.CharDef def = Assets.CHARS[v.cls];
+                v.inst = new ModelInstance(assets.character(def.file));
+                dress(v.inst, def, p.team);
+                v.scale = CHAR_H / assets.height(def.file);
+                v.anim = new AnimationController(v.inst);
+                v.base = "";
             }
+            Assets.CharDef def = Assets.CHARS[v.cls];
             float moved = World.dist(p.rx, p.ry, v.lastX, v.lastY);
             v.lastX = p.rx;
             v.lastY = p.ry;
-            v.moving += ((moved > 0.3f ? 1f : 0f) - v.moving) * 0.2f;
-            if (!p.alive) continue;
+            float spd = dt > 0 ? moved / dt : 0;
+            v.speed += (spd - v.speed) * Math.min(1f, dt * 10f);
+
+            if (!p.alive) {
+                if (v.wasAlive) {
+                    v.wasAlive = false;
+                    v.koTime = 1.4f;
+                    v.anim.animate("Death_A", 1, 1.2f, null, 0.1f);
+                    v.base = "Death_A";
+                }
+                v.koTime -= dt;
+                if (v.koTime <= 0) continue;
+            } else if (!v.wasAlive) {
+                v.wasAlive = true;
+                v.koTime = 0;
+                v.base = "";
+            }
+
+            if (p.alive) {
+                boolean moving = v.speed > 25f;
+                String want = moving ? def.run : def.idle;
+                if (p.carrying >= 0) want = moving ? "Running_B" : "Idle";
+                if (!want.equals(v.base)) {
+                    v.base = want;
+                    v.anim.animate(want, -1, 1f, null, 0.15f);
+                }
+                if (moving && v.anim.current != null) v.anim.current.speed = Math.max(0.6f, Math.min(1.6f, v.speed / 110f));
+            }
+            v.anim.update(dt);
 
             float x = sx(p.rx), z = sz(p.ry);
             float gy = groundY(m, p.rx, p.ry);
-            float bob = v.moving * Math.abs((float) Math.sin(time * 13 + p.id)) * 0.07f;
-            // Le modèle regarde vers +Z ; direction monde (dx, dz) = (cos a, sin a) -> lacet = atan2(dx, dz)
             float yaw = (float) Math.toDegrees(Math.atan2(Math.cos(p.angle), Math.sin(p.angle)));
-
-            v.shadow.transform.setToTranslation(x, gy + 0.02f, z);
-            frame.add(v.shadow);
-            if (p.id == me) {
-                v.ring.transform.setToTranslation(x, gy + 0.03f, z);
+            v.inst.transform.setToTranslation(x, gy, z).rotate(Vector3.Y, yaw).scale(v.scale, v.scale, v.scale);
+            for (Material mat : v.inst.materials) {
+                if (p.hurtAnim > 0) mat.set(ColorAttribute.createEmissive(0.6f, 0.15f, 0.15f, 1f));
+                else mat.remove(ColorAttribute.Emissive);
+            }
+            frame.add(v.inst);
+            if (p.alive) {
+                v.shadow.transform.setToTranslation(x, gy + 0.02f, z);
+                frame.add(v.shadow);
+                v.ring.transform.setToTranslation(x, gy + 0.04f, z).scale(1.15f, 1f, 1.15f);
+                tint(v.ring, p.id == me ? Color.WHITE : Models.TEAM[p.team], p.id == me ? 0.95f : 0.75f);
                 frame.add(v.ring);
             }
-            v.body.transform.setToTranslation(x, gy + bob, z).rotate(Vector3.Y, yaw);
-            Material bm = v.body.materials.get(0);
-            if (p.hurtAnim > 0) bm.set(ColorAttribute.createEmissive(0.8f, 0.8f, 0.8f, 1f));
-            else bm.remove(ColorAttribute.Emissive);
-            frame.add(v.body);
-            v.hat.transform.set(v.body.transform).translate(0, 0.9f, 0);
-            frame.add(v.hat);
-            if (p.carrying < 0) {
-                float swing = p.swinging() ? -70f : -10f;
-                v.weapon.transform.set(v.body.transform).translate(0.3f, 0.36f, 0.08f).rotate(Vector3.X, swing + 10f);
-                frame.add(v.weapon);
+            // Coup ennemi en préparation : zone rouge au sol = « attention, ça va frapper ici »
+            if (p.alive && p.windup > 0 && p.cls.melee()) {
+                Player meP = w.byId(me);
+                if (meP == null || meP.team != p.team) {
+                    ModelInstance sec = pooled(models.sector);
+                    float r = (p.cls.reach + World.PR) / T;
+                    sec.transform.setToTranslation(x, gy + 0.05f, z).rotate(Vector3.Y, yaw).scale(r, 1, r);
+                    tint(sec, DANGER, 0.45f);
+                }
             }
-            if (p.ore) {
-                ModelInstance o = pooled(models.rock);
-                o.transform.set(v.body.transform).translate(0, 0.3f, -0.32f).scale(0.35f, 0.35f, 0.35f);
+            if (p.ore && p.alive) {
+                ModelInstance o = pooled(models.cube);
+                o.transform.setToTranslation(x, gy + CHAR_H + 0.2f, z).rotate(Vector3.Y, time * 90f).scale(0.22f, 0.22f, 0.22f);
+                tint(o, GOLDC, 1f);
+            }
+        }
+    }
+
+    /** Balise d'objectif, flèche au sol, cible de la visée assistée, ligne ou cône de visée. */
+    private void drawGuides(World w) {
+        GameMap m = w.map;
+        Player me = w.byId(session.localId());
+        if (me == null || !me.alive || w.phase != World.PLAYING) return;
+        King own = w.kings[me.team], enemy = w.kings[1 - me.team];
+        float ox, oy;
+        Color col;
+        if (me.carrying >= 0) {
+            ox = m.throneX[me.team]; oy = m.throneY[me.team]; col = Models.GOLD;
+        } else if (own.state == King.CARRIED) {
+            Player thief = w.byId(own.carrier);
+            if (thief == null) return;
+            ox = thief.rx; oy = thief.ry; col = DANGER;
+        } else if (own.state == King.DROPPED) {
+            ox = own.rx; oy = own.ry; col = Models.TEAM[me.team];
+        } else if (enemy.state == King.CARRIED) {
+            Player c = w.byId(enemy.carrier);
+            if (c == null) return;
+            ox = c.rx; oy = c.ry; col = new Color(0.5f, 1f, 0.5f, 1f);
+        } else {
+            ox = enemy.rx; oy = enemy.ry; col = Models.GOLD;
+        }
+        ModelInstance b = pooled(models.beam);
+        float pulse = 1f + 0.1f * MathUtils.sin(time * 4);
+        b.transform.setToTranslation(sx(ox), groundY(m, ox, oy), sz(oy)).scale(pulse, 1, pulse);
+        tint(b, col, 0.22f + 0.08f * MathUtils.sin(time * 4));
+        float d = World.dist(me.rx, me.ry, ox, oy);
+        if (d > 3 * T) {
+            float a = (float) Math.atan2(oy - me.ry, ox - me.rx);
+            ModelInstance ar = pooled(models.sector);
+            float yaw = (float) Math.toDegrees(Math.atan2(Math.cos(a), Math.sin(a)));
+            float gx = me.rx + (float) Math.cos(a) * 42f, gz = me.ry + (float) Math.sin(a) * 42f;
+            ar.transform.setToTranslation(sx(gx), groundY(m, gx, gz) + 0.06f, sz(gz)).rotate(Vector3.Y, yaw).scale(0.55f, 1, 0.75f);
+            tint(ar, col, 0.8f);
+        }
+        Player t = w.previewTarget(me, aiming);
+        if (t != null) {
+            ModelInstance r = pooled(models.ring);
+            float s = 1.5f + 0.12f * MathUtils.sin(time * 10);
+            r.transform.setToTranslation(sx(t.rx), groundY(m, t.rx, t.ry) + 0.07f, sz(t.ry)).scale(s, 1, s);
+            tint(r, TARGET, 0.9f);
+        }
+        if (aiming) {
+            float yaw = (float) Math.toDegrees(Math.atan2(Math.cos(aimAngle), Math.sin(aimAngle)));
+            float gy = groundY(m, me.rx, me.ry) + 0.06f;
+            if (me.cls.melee()) {
+                ModelInstance s = pooled(models.sector);
+                float r = (me.cls.reach + World.PR) / T;
+                s.transform.setToTranslation(sx(me.rx), gy, sz(me.ry)).rotate(Vector3.Y, yaw).scale(r, 1, r);
+                tint(s, Color.WHITE, 0.4f);
+            } else {
+                ModelInstance l = pooled(models.line);
+                float len = me.cls.attackRange() * (1f + 0.15f * m.heightAt(me.x, me.y)) / T;
+                l.transform.setToTranslation(sx(me.rx), gy, sz(me.ry)).rotate(Vector3.Y, yaw).scale(1, 1, len);
+                tint(l, Color.WHITE, 0.55f);
             }
         }
     }
@@ -368,32 +774,31 @@ public final class Scene3D implements ApplicationListener {
         float lag = w.renderLag;
         for (Projectile pr : w.projectiles) {
             float x = pr.x + pr.vx * lag, y = pr.y + pr.vy * lag;
-            float gy = Math.max(groundY(m, x, y), pr.z * Terrain.LEVEL) + 0.45f;
-            Model model = pr.type == Projectile.ARROW ? models.arrow
-                    : pr.type == Projectile.FIREBALL ? models.fireball : models.heal;
-            ModelInstance mi = pooled(model);
+            float gy = Math.max(groundY(m, x, y), pr.z * Terrain.LEVEL) + 0.7f;
             float yaw = (float) Math.toDegrees(Math.atan2(pr.vx, pr.vy));
-            mi.transform.setToTranslation(sx(x), gy, sz(y)).rotate(Vector3.Y, yaw);
+            if (pr.type == Projectile.ARROW) {
+                ModelInstance mi = pooled(assets.arrow());
+                mi.transform.setToTranslation(sx(x), gy, sz(y)).rotate(Vector3.Y, yaw).rotate(Vector3.X, 90).scale(1.6f, 1.6f, 1.6f);
+            } else {
+                ModelInstance mi = pooled(pr.type == Projectile.FIREBALL ? models.fireball : models.heal);
+                float s = 1f + 0.15f * MathUtils.sin(time * 30);
+                mi.transform.setToTranslation(sx(x), gy, sz(y)).scale(s, s, s);
+                if (MathUtils.randomBoolean(0.6f))
+                    particles.spawn(sx(x), gy, sz(y), MathUtils.random(-0.3f, 0.3f), 0.3f, MathUtils.random(-0.3f, 0.3f), 0.3f, 0.14f,
+                            pr.type == Projectile.FIREBALL ? FIRE : HEALC, 0, -0.5f, false);
+            }
         }
         for (float[] b : w.blasts) {
             float f = Math.max(0, b[2] / 0.35f);
-            float s = 3.2f * (1.2f - f * 0.6f);
+            float s = 3.4f * (1.2f - f * 0.6f);
             ModelInstance mi = pooled(models.blast);
             mi.transform.setToTranslation(sx(b[0]), groundY(m, b[0], b[1]) + 0.3f, sz(b[1])).scale(s, s * 0.7f, s);
+            if (f > 0.9f) particles.burst(sx(b[0]), groundY(m, b[0], b[1]) + 0.4f, sz(b[1]), 10, FIRE, 3.5f, 0.45f, 0.14f, 6f);
         }
     }
 
-    /** Données pour l'interface Android dessinée par-dessus (flèches vers les rois, mini-carte). */
-    private void computeOverlay(World w) {
+    private void computeView() {
         int sw = Gdx.graphics.getWidth(), sh = Gdx.graphics.getHeight();
-        for (King k : w.kings) {
-            float x = k.state == King.CARRIED ? k.x : k.rx, y = k.state == King.CARRIED ? k.y : k.ry;
-            tmp.set(sx(x), groundY(w.map, x, y) + 0.6f, sz(y));
-            cam.project(tmp);
-            kingScreen[k.team * 3] = tmp.x;
-            kingScreen[k.team * 3 + 1] = sh - tmp.y;
-            kingScreen[k.team * 3 + 2] = (tmp.x >= 0 && tmp.x <= sw && tmp.y >= 0 && tmp.y <= sh && tmp.z < 1) ? 1 : 0;
-        }
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         float[][] corners = {{0, 0}, {sw, 0}, {0, sh}, {sw, sh}};
         for (float[] c : corners) {
@@ -411,18 +816,21 @@ public final class Scene3D implements ApplicationListener {
         viewBounds[3] = maxY;
     }
 
-    @Override
-    public void pause() {
+    /** Projette un point du monde (coordonnées jeu + hauteur en cases) à l'écran ; y vers le haut. */
+    public Vector3 project(GameMap m, float x, float y, float lift, Vector3 out) {
+        out.set(sx(x), groundY(m, x, y) + lift, sz(y));
+        return cam.project(out);
     }
 
-    @Override
-    public void resume() {
+    public Vector3 projectRaw(float x, float y, float z, Vector3 out) {
+        return cam.project(out.set(x, y, z));
     }
 
     @Override
     public void dispose() {
         batch.dispose();
         models.dispose();
+        assets.dispose();
         if (terrainModel != null) terrainModel.dispose();
     }
 }

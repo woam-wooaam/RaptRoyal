@@ -2,10 +2,10 @@ package fr.raptroyal.desktop;
 
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.graphics.Pixmap;
-import com.badlogic.gdx.graphics.PixmapIO;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.PixmapIO;
 
 import java.io.File;
 
@@ -14,17 +14,20 @@ import fr.raptroyal.game.Player;
 import fr.raptroyal.game.World;
 import fr.raptroyal.net.LocalSession;
 import fr.raptroyal.scene.Scene3D;
+import fr.raptroyal.ui.Hud;
+import fr.raptroyal.ui.Platform;
 
 /**
- * Lance chaque carte, laisse les bots jouer, puis enregistre des captures du rendu 3D.
- * Utilisé par la CI (sous xvfb) pour vérifier le rendu sans téléphone.
+ * Lance chaque carte, laisse les bots jouer (le joueur local compris), puis enregistre des
+ * captures du rendu 3D et de l'interface. Utilisé par la CI (sous xvfb) pour vérifier le rendu.
  * Usage : gradlew :desktop:run --args="dossier_de_sortie"
  */
 public final class Screenshots extends ApplicationAdapter {
     private final File out;
-    private int mapIdx = -1, shot, warm;
+    private int mapIdx = -1, shot, frames;
     private LocalSession session;
     private Scene3D scene;
+    private Hud hud;
     private final Object lock = new Object();
 
     Screenshots(File out) {
@@ -44,7 +47,9 @@ public final class Screenshots extends ApplicationAdapter {
     }
 
     private void nextMap() {
+        if (hud != null) hud.dispose();
         if (scene != null) scene.dispose();
+        hud = null;
         scene = null;
         mapIdx++;
         if (mapIdx >= GameMap.BUILT_IN.length) {
@@ -53,41 +58,60 @@ public final class Screenshots extends ApplicationAdapter {
         }
         GameMap map = GameMap.load(GameMap.BUILT_IN[mapIdx]);
         session = new LocalSession("Moi", 4, map);
-        // Laisser les bots jouer ~45 s pour avoir de l'action à l'écran
-        for (int i = 0; i < 45 * 30; i++) session.update(World.DT);
+        Player me = session.world().byId(session.localId());
+        me.bot = true; // le joueur local joue tout seul pour les captures
+        session.world().balance();
+        for (int i = 0; i < 40 * 30; i++) session.update(World.DT);
         scene = new Scene3D(session, lock);
         scene.create();
-        scene.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        hud = new Hud(session, lock, scene, Platform.NONE);
+        int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        scene.resize(w, h);
+        hud.resize(w, h);
         shot = 0;
-        warm = 0;
+        frames = 0;
     }
 
     @Override
     public void render() {
-        if (session == null) nextMap();
-        if (session == null || scene == null) return;
+        if (scene == null) nextMap();
+        if (scene == null) return;
         World w = session.world();
         GameMap m = w.map;
         float T = GameMap.T;
+        hud.demoAiming = false;
+        hud.showTutorial(-1);
         switch (shot) {
-            case 0: scene.setCameraOverride(m.throneX[0] + 4 * T, m.throneY[0], 15f); break;      // château rouge
-            case 1: scene.setCameraOverride(GameMap.W * T / 2f, GameMap.H * T / 2f, 15f); break;  // centre
-            case 2: {                                                                             // action de près
+            case 0: scene.clearCameraOverride(); break;                                              // en jeu
+            case 1: scene.setCameraOverride(m.throneX[0] + 5 * T, m.throneY[0], 13f); break;        // château rouge
+            case 2: {                                                                                // action de près
                 Player best = null;
-                for (Player p : w.players) if (p.alive && (best == null || Math.abs(p.x - GameMap.W * T / 2) < Math.abs(best.x - GameMap.W * T / 2))) best = p;
+                for (Player p : w.players)
+                    if (p.alive && (best == null || Math.abs(p.x - GameMap.W * T / 2) < Math.abs(best.x - GameMap.W * T / 2))) best = p;
                 if (best == null) best = w.players.get(0);
-                scene.setCameraOverride(best.x, best.y, 9f);
+                scene.setCameraOverride(best.x, best.y, 8f);
                 break;
             }
-            default: scene.setCameraOverride(GameMap.W * T / 2f, GameMap.H * T / 2f, 46f); break; // vue d'ensemble
+            case 3: scene.setCameraOverride(GameMap.W * T / 2f, GameMap.H * T / 2f, 44f); break;     // vue d'ensemble
+            default:
+                scene.clearCameraOverride();
+                if (mapIdx == 0) {                                                                    // visée + tutoriel
+                    hud.demoAiming = shot == 4;
+                    hud.demoAimAngle = 0.4f;
+                    if (shot == 5) hud.showTutorial(1);
+                }
+                break;
         }
-        session.update(1 / 60f);
-        scene.render();
-        if (++warm < 3) return; // quelques images pour stabiliser
-        warm = 0;
+        // Simulation en direct entre deux images (les captures montrent des animations en cours)
+        for (int i = 0; i < 2; i++) session.update(1 / 60f);
+        scene.render(1 / 30f);
+        hud.render(1 / 30f);
+        if (++frames < 45) return; // laisser vivre la scène ~1,5 s
+        frames = 0;
         save(new File(out, m.id + "_" + shot + ".png"));
         shot++;
-        if (shot > 3) nextMap();
+        int last = mapIdx == 0 ? 5 : 3;
+        if (shot > last) nextMap();
     }
 
     private void save(File f) {
@@ -106,7 +130,9 @@ public final class Screenshots extends ApplicationAdapter {
 
     @Override
     public void dispose() {
+        if (hud != null) hud.dispose();
         if (scene != null) scene.dispose();
+        hud = null;
         scene = null;
     }
 }
