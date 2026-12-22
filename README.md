@@ -45,7 +45,7 @@ Les cartes sont de simples fichiers texte dans `core/src/main/resources/maps/` (
 
 - Chaque château n'a qu'**une porte**. La porte ennemie bloque l'entrée : il faut la détruire. Une porte détruite reste ouverte jusqu'à ce qu'un ouvrier l'ait **entièrement** réparée.
 - **Minerai** : 4 coups de pioche sur un rocher doré. On le rapporte au trône pour ajouter une pièce d'armure à son roi (6 au maximum). Plus le roi est blindé, plus celui qui l'enlève avance lentement.
-- Un roi lâché au sol rentre seul au château au bout de 30 s, ou tout de suite si un allié le touche.
+- Un roi lâché au sol rentre seul au château au bout de 30 s, ou après 2,5 s si un allié reste près de lui sans ennemi autour.
 - 3 livraisons = victoire. Sinon, le meilleur score gagne au bout de 8 minutes. Une nouvelle manche démarre ensuite automatiquement.
 - Les équipes sont complétées par des bots (de 1 à 8 joueurs par équipe, réglable dans le menu). Un humain qui rejoint la partie prend la place d'un bot.
 
@@ -101,7 +101,7 @@ core/     Moteur partagé
   scene/  Rendu 3D libGDX : terrain, modèles, caméra
 app/      Android : menus, activité de jeu libGDX, interface tactile, mises à jour
 desktop/  Version ordinateur qui produit des captures d'écran du rendu (CI)
-tools/    Tests JVM, générateur de cartes
+tools/    Tests JVM, générateurs de cartes et de sons (tous originaux)
 ```
 
 Chaque push sur une branche autre que `main` lance le workflow *Aperçu* : il compile un APK de test et publie des captures du rendu 3D de chaque carte sur la branche `screenshots`.

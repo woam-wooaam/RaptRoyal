@@ -21,6 +21,7 @@ import com.badlogic.gdx.math.Intersector;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Plane;
 import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.math.collision.BoundingBox;
 import com.badlogic.gdx.math.collision.Ray;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.Disposable;
@@ -49,6 +50,22 @@ public final class Scene3D implements Disposable {
     static final float T = GameMap.T;
     /** Hauteur des personnages, en cases. */
     static final float CHAR_H = 1.25f;
+    /** Recul de la caméra en jeu, en cases. */
+    static final float VIEW_DIST = 16f;
+
+    /** Reçoit chaque effet de combat (utilisé pour les sons). */
+    public interface FxListener {
+        void onFx(Fx f, Player me);
+    }
+
+    public FxListener fxListener;
+
+    /** Élément de décor : sphère englobante (hors champ = pas dessiné) et transparence. */
+    private static final class Prop {
+        ModelInstance mi;
+        float x, y, z, r, alpha = 1f;
+        boolean fades;
+    }
 
     private final GameSession session;
     private final Object lock;
@@ -78,6 +95,8 @@ public final class Scene3D implements Disposable {
     private ModelInstance terrain;
     private String terrainKey;
     private final List<ModelInstance> statics = new ArrayList<>();
+    private final List<ModelInstance> fading = new ArrayList<>();
+    private final List<Prop> props = new ArrayList<>();
     private final List<GateView> gateViews = new ArrayList<>();
     private final List<StandView> standViews = new ArrayList<>();
     private final HashMap<Integer, CharView> chars = new HashMap<>();
@@ -87,7 +106,7 @@ public final class Scene3D implements Disposable {
     private final Array<ModelInstance> frame = new Array<>(false, 512);
     private int poolUsed;
     private float time;
-    private float camX = -1, camY, camDist = 12.5f;
+    private float camX = -1, camY, camDist = VIEW_DIST;
     private Float overrideX, overrideY;
     private float overrideDist = -1;
     private final Vector3 tmp = new Vector3();
@@ -140,8 +159,8 @@ public final class Scene3D implements Disposable {
         cfg.numSpotLights = 0;
         batch = new ModelBatch(new DefaultShaderProvider(cfg));
         env = new Environment();
-        env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.62f, 0.62f, 0.68f, 1f));
-        env.add(new DirectionalLight().set(0.78f, 0.74f, 0.66f, -0.4f, -1f, -0.45f));
+        env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.5f, 0.5f, 0.56f, 1f));
+        env.add(new DirectionalLight().set(0.56f, 0.53f, 0.47f, -0.4f, -1f, -0.45f));
         cam = new PerspectiveCamera(40, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         cam.near = 0.5f;
         cam.far = 220f;
@@ -189,6 +208,53 @@ public final class Scene3D implements Disposable {
         if (b != null) b.opacity = opacity;
     }
 
+    /** Calcule une fois pour toutes la sphère englobante de chaque élément de décor. */
+    private void indexProps() {
+        props.clear();
+        BoundingBox bb = new BoundingBox();
+        for (ModelInstance mi : statics) {
+            Prop p = new Prop();
+            p.mi = mi;
+            mi.calculateBoundingBox(bb).mul(mi.transform);
+            bb.getCenter(tmp);
+            p.x = tmp.x;
+            p.y = tmp.y;
+            p.z = tmp.z;
+            p.r = bb.getDimensions(tmp).len() / 2f;
+            p.fades = fading.contains(mi);
+            props.add(p);
+        }
+    }
+
+    /** Ajoute le décor visible ; arbres et tours deviennent translucides devant un personnage ou un roi. */
+    private void drawProps(World w, float dt) {
+        for (Prop p : props) {
+            if (!cam.frustum.sphereInFrustum(p.x, p.y, p.z, p.r)) continue;
+            if (p.fades) {
+                boolean hides = false;
+                for (Player pl : w.players)
+                    if (pl.alive && hides(p, pl.rx, pl.ry)) { hides = true; break; }
+                if (!hides) for (King k : w.kings) if (hides(p, k.rx, k.ry)) { hides = true; break; }
+                float a = p.alpha + ((hides ? 0.32f : 1f) - p.alpha) * Math.min(1f, dt * 10f);
+                if (a > 0.98f) a = 1f;
+                if (a != p.alpha) {
+                    p.alpha = a;
+                    for (Material mat : p.mi.materials) {
+                        if (a >= 1f) mat.remove(BlendingAttribute.Type);
+                        else mat.set(new BlendingAttribute(a));
+                    }
+                }
+            }
+            frame.add(p.mi);
+        }
+    }
+
+    /** La caméra est au sud : un décor cache ce qui se trouve juste derrière lui (au nord). */
+    private static boolean hides(Prop p, float wx, float wy) {
+        float dx = Math.abs(sx(wx) - p.x), dz = p.z - sz(wy);
+        return dx < p.r * 0.7f + 0.4f && dz > -0.6f && dz < p.r + 1.1f;
+    }
+
     private void placeEnv(String name, float x, float y, float z, float yaw, float scale) {
         ModelInstance mi = new ModelInstance(assets.env(name));
         mi.transform.setToTranslation(x, y, z).rotate(Vector3.Y, yaw).scale(scale, scale, scale);
@@ -223,6 +289,7 @@ public final class Scene3D implements Disposable {
         terrain = new ModelInstance(terrainModel);
         terrainKey = m.id + "@" + System.identityHashCode(m);
         statics.clear();
+        fading.clear();
         gateViews.clear();
         standViews.clear();
         String[] trees = {"tree_single_A", "tree_single_B", "trees_A_small", "trees_B_small"};
@@ -232,7 +299,8 @@ public final class Scene3D implements Disposable {
                 float bx = x + 0.5f, bz = y + 0.5f, by = m.height(x, y) * Terrain.LEVEL;
                 int h = hash(x, y);
                 if (t == GameMap.TREE) {
-                    placeEnv(trees[h % trees.length], bx, by, bz, h % 360, 1.35f + (h % 5) * 0.08f);
+                    placeEnv(trees[h % trees.length], bx, by, bz, h % 360, 1.2f + (h % 5) * 0.06f);
+                    fading.add(statics.get(statics.size() - 1));
                 } else if (t == GameMap.ORE) {
                     placeEnv("resource_stone", bx, by, bz, h % 360, 2.6f);
                     placeEnv("rock_single_B", bx + 0.35f, by, bz - 0.25f, h % 180, 2f);
@@ -288,6 +356,7 @@ public final class Scene3D implements Disposable {
             placeEnv(flag, sx(tx) - 0.9f, gy, sz(ty) - 0.9f, yaw, 4.5f);
             placeEnv(flag, sx(tx) + 0.9f, gy, sz(ty) - 0.9f, yaw, 4.5f);
         }
+        indexProps();
         for (int t = 0; t < 2; t++) kingInst[t] = new ModelInstance(models.king[t]);
         chars.clear();
     }
@@ -323,17 +392,24 @@ public final class Scene3D implements Disposable {
             String small = team == 0 ? "building_tower_A_red" : "building_tower_A_blue";
             float base = m.height(x0, y0) * Terrain.LEVEL;
             int[][] corners = {{x0 - 1, y0 - 1}, {x1 + 1, y0 - 1}, {x0 - 1, y1 + 1}, {x1 + 1, y1 + 1}};
-            for (int[] c : corners) placeEnv(tower, c[0] + 0.5f, base, c[1] + 0.5f, 0, 1.3f);
+            for (int[] c : corners) {
+                placeEnv(tower, c[0] + 0.5f, base, c[1] + 0.5f, 0, 1.3f);
+                fading.add(statics.get(statics.size() - 1));
+            }
             int gx0 = GameMap.W, gy0 = GameMap.H, gx1 = -1, gy1 = -1;
             for (int[] g : m.gateTiles)
                 if (g[2] == team) { gx0 = Math.min(gx0, g[0]); gy0 = Math.min(gy0, g[1]); gx1 = Math.max(gx1, g[0]); gy1 = Math.max(gy1, g[1]); }
             if (gx1 >= 0) {
                 if (gx0 == gx1) {
                     placeEnv(small, gx0 + 0.5f, base, gy0 - 0.5f, 0, 1.1f);
+                    fading.add(statics.get(statics.size() - 1));
                     placeEnv(small, gx0 + 0.5f, base, gy1 + 1.5f, 0, 1.1f);
+                    fading.add(statics.get(statics.size() - 1));
                 } else {
                     placeEnv(small, gx0 - 0.5f, base, gy0 + 0.5f, 0, 1.1f);
+                    fading.add(statics.get(statics.size() - 1));
                     placeEnv(small, gx1 + 1.5f, base, gy0 + 0.5f, 0, 1.1f);
+                    fading.add(statics.get(statics.size() - 1));
                 }
             }
             String[] props = {"barrel", "crate_A_big", "weaponrack", "bucket_arrows", "sack", "barrel"};
@@ -394,8 +470,10 @@ public final class Scene3D implements Disposable {
             consumeFx(w);
             placeCamera(w, dt);
             frame.add(terrain);
-            for (ModelInstance mi : statics) frame.add(mi);
+            drawProps(w, dt);
             for (StandView sv : standViews) {
+                sv.figure.transform.getTranslation(tmp);
+                if (!cam.frustum.sphereInFrustum(tmp.x, tmp.y + 0.6f, tmp.z, 1.5f)) continue;
                 sv.anim.update(dt);
                 frame.add(sv.figure);
             }
@@ -434,7 +512,7 @@ public final class Scene3D implements Disposable {
             // Légère avance dans la direction du regard : on voit ce qui arrive
             tx = me.rx + (float) Math.cos(me.angle) * 24f;
             ty = me.ry + (float) Math.sin(me.angle) * 24f;
-            camDist = 12.5f;
+            camDist = VIEW_DIST;
         } else {
             tx = GameMap.W * T / 2;
             ty = GameMap.H * T / 2;
@@ -488,7 +566,9 @@ public final class Scene3D implements Disposable {
     private void consumeFx(World w) {
         GameMap m = w.map;
         int me = session.localId();
+        Player mePlayer = w.byId(me);
         for (Fx f : w.fxRender) {
+            if (fxListener != null) fxListener.onFx(f, mePlayer);
             float x = sx(f.x), z = sz(f.y), y = groundY(m, f.x, f.y);
             CharView v = chars.get((int) f.who);
             boolean animOk = v != null && v.anim != null && v.koTime <= 0;
@@ -750,7 +830,7 @@ public final class Scene3D implements Disposable {
             ModelInstance r = pooled(models.ring);
             float s = 1.5f + 0.12f * MathUtils.sin(time * 10);
             r.transform.setToTranslation(sx(t.rx), groundY(m, t.rx, t.ry) + 0.07f, sz(t.ry)).scale(s, 1, s);
-            tint(r, TARGET, 0.9f);
+            tint(r, t.team == me.team ? HEALC : TARGET, 0.9f);
         }
         if (aiming) {
             float yaw = (float) Math.toDegrees(Math.atan2(Math.cos(aimAngle), Math.sin(aimAngle)));

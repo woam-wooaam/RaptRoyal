@@ -66,7 +66,7 @@ final class Terrain {
             case GameMap.BRIDGE: return new Color(0xB98450FF);
             case GameMap.SLOPE: return new Color(0xC9B27AFF);
             default: {
-                Color c = new Color(odd ? 0x7CC850FF : 0x74C04AFF);
+                Color c = new Color(odd ? 0x7DC257FF : 0x78BD53FF);
                 // Plus on monte, plus l'herbe est claire et jaunie : les niveaux se lisent d'un coup d'œil
                 float k = 1f + (noise - 3.5f) * 0.012f + m.height(x, y) * 0.09f;
                 c.r += m.height(x, y) * 0.05f;
@@ -143,8 +143,9 @@ final class Terrain {
     /** Quadrilatère p0 p1 p2 p3 ; la normale est orientée du côté (ox, oy, oz). */
     private static void quad(MeshPartBuilder b, float x0, float y0, float z0, float x1, float y1, float z1,
                              float x2, float y2, float z2, float x3, float y3, float z3, float ox, float oy, float oz) {
-        U.set(x1 - x0, y1 - y0, z1 - z0);
-        V.set(x2 - x0, y2 - y0, z2 - z0);
+        // Produit des diagonales : reste valable quand la face est un triangle (côté d'une pente)
+        U.set(x2 - x0, y2 - y0, z2 - z0);
+        V.set(x3 - x1, y3 - y1, z3 - z1);
         N.set(U).crs(V).nor();
         if (N.x * ox + N.y * oy + N.z * oz < 0) N.scl(-1);
         b.rect(x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, N.x, N.y, N.z);

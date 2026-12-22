@@ -32,6 +32,7 @@ public final class Snapshot {
             o.writeShort(k.carrier);
             o.writeByte(k.armor);
             o.writeFloat(k.dropTimer);
+            o.writeFloat(k.rescue);
         }
         o.writeByte(w.players.size());
         for (Player p : w.players) {
@@ -105,6 +106,7 @@ public final class Snapshot {
             k.carrier = in.readShort();
             k.armor = in.readByte();
             k.dropTimer = in.readFloat();
+            k.rescue = in.readFloat();
         }
         HashMap<Integer, Player> old = new HashMap<>();
         for (Player p : w.players) old.put(p.id, p);

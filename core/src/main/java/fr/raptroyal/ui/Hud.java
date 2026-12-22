@@ -52,7 +52,9 @@ public final class Hud extends InputAdapter implements Disposable {
 
     // --- contrôles (coordonnées écran, y vers le haut)
     private int movePtr = -1, attackPtr = -1;
-    private float moveOx, moveOy, moveX, moveY, atkX, atkY;
+    private float moveOx, moveOy, moveX, moveY, atkX, atkY, atkOx, atkOy;
+    /** Prolonge un appui très bref pour qu'il soit toujours pris en compte par la simulation. */
+    private float tapHold;
     private int grabSeq, dashSeq;
     private boolean keyUp, keyDown, keyLeft, keyRight, keyFire;
     /** Tutoriel : -1 = caché, sinon carte affichée. */
@@ -148,8 +150,9 @@ public final class Hud extends InputAdapter implements Disposable {
         if (dist(x, y, dashX(), dashY()) < dashR() * 1.35f) { dashSeq++; return true; }
         if (attackPtr < 0 && (dist(x, y, attackX(), attackY()) < attackR() * 1.5f || (x > w * 0.55f && y < h * 0.55f))) {
             attackPtr = pointer;
-            atkX = x;
-            atkY = y;
+            atkX = atkOx = x;
+            atkY = atkOy = y;
+            tapHold = 0.12f;
             return true;
         }
         if (movePtr < 0 && x < w * 0.5f) {
@@ -206,8 +209,8 @@ public final class Hud extends InputAdapter implements Disposable {
     }
 
     private boolean aimDragged() {
-        return attackPtr >= 0 && dist(atkX, atkY, attackX(), attackY()) > 24 * u
-                && dist(atkX, atkY, attackX(), attackY()) < 260 * u;
+        // Glissement mesuré depuis l'endroit touché : un appui simple reste en visée automatique
+        return attackPtr >= 0 && dist(atkX, atkY, atkOx, atkOy) > 26 * u;
     }
 
     /** Écrit les commandes du joueur (appelé à chaque image). */
@@ -226,12 +229,12 @@ public final class Hud extends InputAdapter implements Disposable {
         if (keyRight) mx += 1;
         if (keyUp) my -= 1;
         if (keyDown) my += 1;
-        boolean fire = attackPtr >= 0 || keyFire || demoAiming;
+        boolean fire = attackPtr >= 0 || tapHold > 0 || keyFire || demoAiming;
         float ax = 0, ay = 0;
         boolean manual = aimDragged() || demoAiming;
         if (manual) {
-            float dx = demoAiming ? MathUtils.cos(demoAimAngle) : atkX - attackX();
-            float dy = demoAiming ? -MathUtils.sin(demoAimAngle) : atkY - attackY();
+            float dx = demoAiming ? MathUtils.cos(demoAimAngle) : atkX - atkOx;
+            float dy = demoAiming ? -MathUtils.sin(demoAimAngle) : atkY - atkOy;
             float l = (float) Math.sqrt(dx * dx + dy * dy);
             ax = dx / l;
             ay = -dy / l;
@@ -256,6 +259,7 @@ public final class Hud extends InputAdapter implements Disposable {
 
     public void render(float dt) {
         time += dt;
+        tapHold = Math.max(0, tapHold - dt);
         writeInput();
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -330,6 +334,17 @@ public final class Hud extends InputAdapter implements Disposable {
             sr.setColor(enemy ? DANGER : (p.team == 0 ? RED : BLUE));
             if (me != null && !enemy) sr.setColor(GREEN);
             sr.rect(tmp.x - bw / 2, tmp.y, bw * frac, bh);
+        }
+        // Jauge de sauvetage au-dessus d'un roi à terre
+        for (King k : wd.kings) {
+            if (k.state != King.DROPPED || k.rescue <= 0) continue;
+            scene.project(m, k.rx, k.ry, 2.1f, tmp);
+            if (tmp.z > 1) continue;
+            float bw = 70 * u, bh = 9 * u;
+            sr.setColor(0, 0, 0, 0.6f);
+            sr.rect(tmp.x - bw / 2 - u, tmp.y - u, bw + 2 * u, bh + 2 * u);
+            sr.setColor(k.team == 0 ? RED : BLUE);
+            sr.rect(tmp.x - bw / 2, tmp.y, bw * Math.min(1f, k.rescue / World.RESCUE_TIME), bh);
         }
         sr.end();
         batch.begin();
@@ -434,14 +449,14 @@ public final class Hud extends InputAdapter implements Disposable {
         King own = wd.kings[me.team], enemy = wd.kings[1 - me.team];
         String adj = World.ADJ[1 - me.team];
         if (!me.alive) return null;
-        if (me.carrying >= 0) return "Rapporte le Roi à ton trône ! (balise dorée)";
-        if (own.state == King.CARRIED) return "Ton Roi est enlevé ! Attrape le voleur (balise rouge)";
-        if (own.state == King.DROPPED) return "Ton Roi est par terre : touche-le pour le sauver";
+        if (me.carrying >= 0) return "Rapporte le Roi à ton trône !";
+        if (own.state == King.CARRIED) return "Ton Roi est enlevé ! Rattrape-le";
+        if (own.state == King.DROPPED) return "Reste près de ton Roi pour le sauver";
         if (enemy.state == King.CARRIED) return "Escorte ton porteur jusqu'au trône !";
-        if (enemy.state == King.DROPPED) return "Le Roi " + adj + " est par terre : ramasse-le !";
+        if (enemy.state == King.DROPPED) return "Le Roi " + adj + " est à terre : ramasse-le !";
         if (wd.timeLeft > World.MATCH_TIME - 30 && me.cls == PlayerClass.PAYSAN)
-            return "Monte sur un socle de ton château pour choisir ta classe";
-        return "Va enlever le Roi Patate " + adj + " (balise dorée)";
+            return "Choisis ta classe sur un socle";
+        return "Va enlever le Roi Patate " + adj;
     }
 
     private void drawMinimap(World wd, Player me) {
@@ -578,7 +593,7 @@ public final class Hud extends InputAdapter implements Disposable {
         sr.end();
         batch.begin();
         text(small, "ROULADE", dashX(), dashY() - dashR() - 9 * u, WHITE, Align.center);
-        text(small, me != null && !me.cls.melee() ? "TIRER" : "FRAPPER", attackX(), attackY() - attackR() - 10 * u, WHITE, Align.center);
+        text(small, me != null && !me.cls.melee() ? (me.cls == PlayerClass.SOIGNEUR ? "SOIGNER" : "TIRER") : "FRAPPER", attackX(), attackY() - attackR() - 10 * u, WHITE, Align.center);
         if (grabVisible) text(medium, carrying ? "LÂCHER" : "SAISIR !", grabX(), grabY() - 20 * u, WHITE, Align.center);
         if (movePtr < 0) text(small, "BOUGER", 135 * u, 125 * u - stickR() - 10 * u, new Color(1, 1, 1, 0.6f), Align.center);
         batch.end();
