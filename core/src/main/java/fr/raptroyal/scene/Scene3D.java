@@ -858,7 +858,7 @@ public final class Scene3D implements Disposable {
             float yaw = (float) Math.toDegrees(Math.atan2(pr.vx, pr.vy));
             if (pr.type == Projectile.ARROW) {
                 ModelInstance mi = pooled(assets.arrow());
-                mi.transform.setToTranslation(sx(x), gy, sz(y)).rotate(Vector3.Y, yaw).rotate(Vector3.X, 90).scale(1.6f, 1.6f, 1.6f);
+                mi.transform.setToTranslation(sx(x), gy, sz(y)).rotate(Vector3.Y, yaw).rotate(Vector3.X, 90).scale(0.8f, 0.8f, 0.8f);
             } else {
                 ModelInstance mi = pooled(pr.type == Projectile.FIREBALL ? models.fireball : models.heal);
                 float s = 1f + 0.15f * MathUtils.sin(time * 30);
