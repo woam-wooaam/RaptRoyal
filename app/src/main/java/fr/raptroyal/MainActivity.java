@@ -440,7 +440,7 @@ public class MainActivity extends Activity {
                         + "CLASSES : reste un instant sur un socle dans ton château.\n"
                         + "• Guerrier : solide, gros coups.\n• Archer : tire de loin.\n• Mage : boule de feu à zone.\n"
                         + "• Soigneur : ses tirs soignent les alliés.\n"
-                        + "• Ouvrier : casse les portes, répare la tienne, extrait du minerai pour blinder ton roi "
+                        + "• Ouvrier : casse les portes, répare la tienne puis la renforce (ferrée, blindée), extrait du minerai pour blinder ton roi "
                         + "(plus il est blindé, plus son voleur est lent).\n\n"
                         + "Ton roi est à terre ? Reste 3 secondes près de lui, sans ennemi autour, pour le sauver.\n\n"
                         + "RELIEF : on monte par les pentes ; tirer d'en haut porte plus loin. "

@@ -35,6 +35,7 @@ public final class Hud extends InputAdapter implements Disposable {
     static final Color RED = new Color(0xE8453CFF), BLUE = new Color(0x3D7FE6FF), GOLD = new Color(0xFFC94AFF),
             PANEL = new Color(0.08f, 0.06f, 0.15f, 0.72f), WHITE = Color.WHITE, GREEN = new Color(0x66BB6AFF),
             DANGER = new Color(0xFF5252FF);
+    static final Color GATE_WOOD = new Color(0xC98A4BFF), GATE_STEEL = new Color(0xC4D2E2FF);
     static final String EXTRA_CHARS = "àâäçéèêëîïôöùûüÿœæÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŒÆ’«»…·•–—°×";
 
     private final GameSession session;
@@ -318,6 +319,16 @@ public final class Hud extends InputAdapter implements Disposable {
         sr.arc(x + r, y + rh - r, r, 90, 90, 8);
     }
 
+    /** Place tmp au-dessus de la porte ; faux si elle est loin du joueur ou hors de l'écran. */
+    private boolean gateLabel(GameMap m, Player me, int team) {
+        if (me == null || World.dist(me.x, me.y, m.gateX[team], m.gateY[team]) > 7 * GameMap.T) return false;
+        scene.project(m, m.gateX[team], m.gateY[team], 2.3f, tmp);
+        boolean seen = tmp.z <= 1 && tmp.x > 0 && tmp.x < w && tmp.y > 0 && tmp.y < h + 40 * u;
+        // Jamais caché sous le score et le bandeau d'objectif
+        if (Math.abs(tmp.x - w / 2) < 230 * u) tmp.y = Math.min(tmp.y, h - 142 * u);
+        return seen;
+    }
+
     // --- étiquettes accrochées au monde : barres de vie, noms, dégâts, socles de classe
     private void drawWorldLabels(World wd, Player me) {
         GameMap m = wd.map;
@@ -334,6 +345,20 @@ public final class Hud extends InputAdapter implements Disposable {
             sr.setColor(enemy ? DANGER : (p.team == 0 ? RED : BLUE));
             if (me != null && !enemy) sr.setColor(GREEN);
             sr.rect(tmp.x - bw / 2, tmp.y, bw * frac, bh);
+        }
+        // Solidité des portes proches : bois, puis renfort en acier par-dessus
+        for (int t = 0; t < 2; t++) {
+            if (!gateLabel(m, me, t)) continue;
+            float bw = 110 * u, bh = 10 * u, x0 = tmp.x - bw / 2;
+            float f = Math.min(1f, m.gateHp[t] / (float) GameMap.GATE_MAX_HP);
+            float extra = Math.max(0, m.gateHp[t] - GameMap.GATE_MAX_HP) / (float) (GameMap.GATE_TOP_HP - GameMap.GATE_MAX_HP);
+            sr.setColor(0, 0, 0, 0.65f);
+            sr.rect(x0 - 2 * u, tmp.y - 2 * u, bw + 4 * u, bh + 4 * u);
+            if (m.gateBroken[t]) sr.setColor(0.6f, 0.6f, 0.65f, 1f);
+            else sr.setColor(f > 0.5f ? GATE_WOOD : f > 0.25f ? GOLD : DANGER);
+            sr.rect(x0, tmp.y, bw * f, bh);
+            sr.setColor(GATE_STEEL);
+            sr.rect(x0, tmp.y, bw * extra, bh);
         }
         // Jauge de sauvetage au-dessus d'un roi à terre
         for (King k : wd.kings) {
@@ -353,6 +378,12 @@ public final class Hud extends InputAdapter implements Disposable {
             scene.project(m, p.rx, p.ry, 1.75f, tmp);
             if (tmp.z > 1 || tmp.x < -50 || tmp.x > w + 50) continue;
             text(small, p.name, tmp.x, tmp.y + 16 * u, p.team == 0 ? RED : BLUE, Align.center);
+        }
+        for (int t = 0; t < 2; t++) {
+            if (!gateLabel(m, me, t)) continue;
+            int r = m.gateReinforcement(t);
+            String s = m.gateBroken[t] ? (m.gateHp[t] > 0 ? "Reconstruction" : "Porte détruite") : r == 2 ? "Porte blindée" : r == 1 ? "Porte ferrée" : "Porte";
+            text(small, s, tmp.x, tmp.y + 21 * u, WHITE, Align.center);
         }
         // Socles de classe : nom au-dessus (dans son propre château)
         for (HatStand st : m.stands) {
@@ -605,7 +636,7 @@ public final class Hud extends InputAdapter implements Disposable {
             {"Ton but", "Entre dans le château ennemi, attrape son Roi Patate et rapporte-le sur ton trône. 3 rois livrés = victoire !"},
             {"Bouger et attaquer", "Pouce gauche : bouger. Bouton rouge : attaquer la cible entourée de rouge. Glisse depuis le bouton pour viser toi-même."},
             {"Esquiver", "Une zone rouge au sol = un ennemi va frapper. Recule ou fais une ROULADE (bouton bleu) : tu es intouchable pendant la roulade."},
-            {"Choisir sa classe", "Dans ton château, reste un instant sur un socle : Guerrier, Archer, Mage, Soigneur ou Ouvrier (casse et répare les portes)."},
+            {"Choisir sa classe", "Dans ton château, reste un instant sur un socle : Guerrier, Archer, Mage, Soigneur ou Ouvrier (casse, répare et renforce les portes)."},
     };
 
     private void drawOverlays(World wd, Player me) {

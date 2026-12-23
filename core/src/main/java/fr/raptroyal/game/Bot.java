@@ -214,7 +214,9 @@ final class Bot {
 
         switch (p.role) {
             case WORKER: {
-                if (m.gateHp[p.team] < GameMap.GATE_MAX_HP * 0.8f) {
+                // Répare d'abord ; une fois le roi blindé, ferre la porte
+                if (m.gateHp[p.team] < GameMap.GATE_MAX_HP * 0.8f
+                        || ok.armor >= King.MAX_ARMOR && !m.gateBroken[p.team] && m.gateHp[p.team] < GameMap.GATE_IRON_HP + 50) {
                     setGoal(p, m.repairX[p.team], m.repairY[p.team], 6);
                     p.mode = MODE_REPAIR;
                     return;

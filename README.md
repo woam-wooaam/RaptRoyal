@@ -44,7 +44,7 @@ Les cartes sont de simples fichiers texte dans `core/src/main/resources/maps/` (
 | Soigneur | Ses tirs soignent les alliés et piquent les ennemis |
 | Ouvrier | Casse les portes ×4, répare la sienne, extrait le minerai |
 
-- Chaque château n'a qu'**une porte**. La porte ennemie bloque l'entrée : il faut la détruire. Une porte détruite reste ouverte jusqu'à ce qu'un ouvrier l'ait **entièrement** réparée.
+- Chaque château n'a qu'**une porte**. La porte ennemie bloque l'entrée : il faut la détruire. Une porte détruite reste ouverte jusqu'à ce qu'un ouvrier l'ait **entièrement** réparée. Une porte intacte peut être **renforcée** par l'ouvrier : ferrée, puis blindée (solidité doublée). Son apparence suit son état.
 - **Minerai** : 4 coups de pioche sur un rocher doré. On le rapporte au trône pour ajouter une pièce d'armure à son roi (6 au maximum). Plus le roi est blindé, plus celui qui l'enlève avance lentement.
 - Un roi lâché au sol rentre seul au château au bout de 30 s, ou après 2,5 s si un allié reste près de lui sans ennemi autour.
 - 3 livraisons = victoire. Sinon, le meilleur score gagne au bout de 8 minutes. Une nouvelle manche démarre ensuite automatiquement.
