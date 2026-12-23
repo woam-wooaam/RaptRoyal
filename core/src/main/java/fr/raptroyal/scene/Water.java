@@ -45,7 +45,7 @@ final class Water implements Disposable {
             + "  float c1 = texture2D(u_tex, p * 0.25 + u_scroll.xy).r;\n"
             + "  float c2 = texture2D(u_tex, p * 0.25 - u_scroll.yx).b;\n"
             + "  float deep = v_data.y;\n"
-            + "  vec3 col = mix(vec3(0.36, 0.83, 0.88), vec3(0.09, 0.44, 0.79), deep);\n"
+            + "  vec3 col = mix(vec3(0.24, 0.80, 0.90), vec3(0.09, 0.44, 0.79), deep);\n"
             + "  col += wob * 0.14;\n"
             + "  float net = smoothstep(0.35, 0.9, c1 * 0.75 + c2 * 0.45);\n"
             + "  float spark = smoothstep(0.55, 0.95, c1 * c2 * 1.6);\n"
@@ -55,7 +55,7 @@ final class Water implements Disposable {
             + "  float wave = smoothstep(0.72, 0.95, sin(shore * 15.0 + u_phase)) * (1.0 - smoothstep(0.12, 0.62, shore));\n"
             + "  float foam = clamp(edge + wave * 0.8, 0.0, 1.0);\n"
             + "  col = mix(col, vec3(0.97, 1.0, 1.0), foam);\n"
-            + "  float alpha = mix(0.52, 0.9, deep) + net * 0.2;\n"
+            + "  float alpha = mix(0.6, 0.92, deep) + net * 0.2;\n"
             + "  gl_FragColor = vec4(col, clamp(max(alpha, foam * 0.92), 0.0, 1.0));\n"
             + "}\n";
 
@@ -79,7 +79,7 @@ final class Water implements Disposable {
                 for (int j = 0; j <= SUB; j++)
                     for (int i = 0; i <= SUB; i++) {
                         float px = x + i / (float) SUB, pz = y + j / (float) SUB;
-                        float deep = MathUtils.clamp(distance(m, px, pz, true) / 0.9f, 0f, 1f);
+                        float deep = MathUtils.clamp(distance(m, px, pz, true) / 1.3f, 0f, 1f);
                         v.addAll(px, h, pz, distance(m, px, pz, false));
                         v.add(deep * deep * (3 - 2 * deep));
                     }

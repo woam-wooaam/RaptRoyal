@@ -127,7 +127,13 @@ final class Terrain implements Disposable {
         switch (t) {
             case GameMap.FLOOR_RED: case GameMap.GATE_RED: out.set(0.98f, 0.8f, 0.7f, 1f); break;
             case GameMap.FLOOR_BLUE: case GameMap.GATE_BLUE: out.set(0.74f, 0.83f, 1f, 1f); break;
-            case GameMap.WATER: out.set(0.6f, 0.72f, 0.75f, 1f); break;
+            case GameMap.WATER: {
+                // Fond clair au contact des hauts-fonds, sombre au large : pas de marche visible
+                boolean open = m.at(cx - 1, cy - 1) == t && m.at(cx, cy - 1) == t && m.at(cx - 1, cy) == t && m.at(cx, cy) == t;
+                if (open) out.set(0.55f, 0.7f, 0.75f, 1f);
+                else out.set(1f, 1f, 1f, 1f);
+                return out.mul(k, k, k, 1f);
+            }
             case GameMap.WALL: case GameMap.BRIDGE: case GameMap.SLOPE: case GameMap.SHALLOW: out.set(1f, 1f, 1f, 1f); break;
             default: {
                 // Plus on monte, plus l'herbe est claire et dorée : les niveaux se lisent d'un coup d'œil
@@ -196,7 +202,7 @@ final class Terrain implements Disposable {
             boolean drop = a1 - b1 > 0.001f || a2 - b2 > 0.001f;
             if (drop && side == current) {
                 float bot1 = Math.min(a1, b1), bot2 = Math.min(a2, b2), s = SCALE[side];
-                Color hi = new Color(1f, 1f, 1f, 1f), lo = new Color(0.62f, 0.6f, 0.66f, 1f); // plus sombre en bas
+                Color hi = new Color(1f, 1f, 1f, 1f), lo = side == SAND ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.62f, 0.6f, 0.66f, 1f); // plus sombre en bas
                 float w1 = (x1 + z1) * s, w2 = (x2 + z2) * s;
                 quad(x1, a1, z1, w1, -a1 * s, hi, x2, a2, z2, w2, -a2 * s, hi, x2, bot2, z2, w2, -bot2 * s, lo,
                         x1, bot1, z1, w1, -bot1 * s, lo, EDGES[e][0], 0, EDGES[e][1]);

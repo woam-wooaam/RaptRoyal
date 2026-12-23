@@ -107,6 +107,7 @@ public final class Scene3D implements Disposable {
     private final List<ModelInstance> pool = new ArrayList<>();
     private final List<Slash> slashes = new ArrayList<>();
     private final Array<ModelInstance> frame = new Array<>(false, 512);
+    private final Array<ModelInstance> late = new Array<>(false, 128);
     private int poolUsed;
     private float time;
     private float camX = -1, camY, camDist = VIEW_DIST;
@@ -512,9 +513,17 @@ public final class Scene3D implements Disposable {
         }
         particles.update(dt, frame);
         batch.begin(cam);
-        batch.render(frame, env);
+        late.clear();
+        for (ModelInstance mi : frame) {
+            if (mi.materials.size > 0 && mi.materials.get(0).has(BlendingAttribute.Type)) late.add(mi);
+            else batch.render(mi, env);
+        }
         batch.end();
+        // L'eau passe avant les objets translucides : explosions et anneaux se dessinent par-dessus
         if (water != null) water.render(cam, time);
+        batch.begin(cam);
+        batch.render(late, env);
+        batch.end();
     }
 
     private void placeCamera(World w, float dt) {
