@@ -92,6 +92,8 @@ public final class Scene3D implements Disposable {
     private Trees trees;
     private Assets assets;
     private Particles particles;
+    private Terrain ground3d;
+    private Water water;
     private Model terrainModel;
     private ModelInstance terrain;
     private String terrainKey;
@@ -163,7 +165,7 @@ public final class Scene3D implements Disposable {
         env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.5f, 0.5f, 0.56f, 1f));
         env.add(new DirectionalLight().set(0.56f, 0.53f, 0.47f, -0.4f, -1f, -0.45f));
         cam = new PerspectiveCamera(40, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-        cam.near = 0.5f;
+        cam.near = 3f; // meilleure précision de profondeur pour les détails au sol
         cam.far = 220f;
         models = new Models();
         trees = new Trees();
@@ -185,7 +187,7 @@ public final class Scene3D implements Disposable {
     static float groundY(GameMap m, float x, float y) {
         float h = m.groundZ(x, y) * Terrain.LEVEL;
         byte t = m.at(GameMap.tileOf(x), GameMap.tileOf(y));
-        if (t == GameMap.SHALLOW) h -= Terrain.SHALLOW_D * 0.8f;
+        if (t == GameMap.SHALLOW) h -= Terrain.SHALLOW_D;
         return h;
     }
 
@@ -291,7 +293,10 @@ public final class Scene3D implements Disposable {
 
     private void buildMap(GameMap m) {
         if (terrainModel != null) terrainModel.dispose();
-        terrainModel = Terrain.build(m);
+        if (ground3d == null) ground3d = new Terrain();
+        terrainModel = ground3d.build(m);
+        if (water != null) water.dispose();
+        water = new Water(m);
         terrain = new ModelInstance(terrainModel);
         terrainKey = m.id + "@" + System.identityHashCode(m);
         statics.clear();
@@ -322,7 +327,7 @@ public final class Scene3D implements Disposable {
                     g.rubble.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, h % 360);
                     gateViews.add(g);
                 } else if (t == GameMap.WATER && h % 9 == 0) {
-                    placeEnv(h % 2 == 0 ? "waterlily_A" : "waterlily_B", bx, by - Terrain.WATER_D + 0.01f, bz, h % 360, 2.2f);
+                    placeEnv(h % 2 == 0 ? "waterlily_A" : "waterlily_B", bx, by - Terrain.SURFACE_D + 0.01f, bz, h % 360, 2.2f);
                 } else if (t == GameMap.SHALLOW && h % 11 == 0) {
                     placeEnv("waterplant_A", bx, by - Terrain.SHALLOW_D, bz, h % 360, 2.2f);
                 } else if (t == GameMap.GRASS && h % 37 == 0) {
@@ -509,6 +514,7 @@ public final class Scene3D implements Disposable {
         batch.begin(cam);
         batch.render(frame, env);
         batch.end();
+        if (water != null) water.render(cam, time);
     }
 
     private void placeCamera(World w, float dt) {
@@ -568,6 +574,7 @@ public final class Scene3D implements Disposable {
         }
     }
 
+    private static final Color SPLASH = new Color(0.85f, 0.97f, 1f, 1f);
     private static final Color SPARK = new Color(1f, 0.95f, 0.6f, 1f), DUST = new Color(0.85f, 0.8f, 0.7f, 0.8f),
             HEALC = new Color(0.4f, 1f, 0.6f, 1f), WOODC = new Color(0.55f, 0.36f, 0.18f, 1f),
             STONEC = new Color(0.6f, 0.58f, 0.62f, 1f), GOLDC = new Color(1f, 0.82f, 0.25f, 1f),
@@ -775,6 +782,10 @@ public final class Scene3D implements Disposable {
                 else mat.remove(ColorAttribute.Emissive);
             }
             frame.add(v.inst);
+            // Éclaboussures quand on court dans l'eau
+            if (p.alive && v.speed > 25f && m.at(GameMap.tileOf(p.rx), GameMap.tileOf(p.ry)) == GameMap.SHALLOW && MathUtils.randomBoolean(0.35f))
+                particles.spawn(x + MathUtils.random(-0.2f, 0.2f), gy + 0.2f, z + MathUtils.random(-0.15f, 0.15f), MathUtils.random(-0.8f, 0.8f), 1.6f,
+                        MathUtils.random(-0.8f, 0.8f), 0.4f, 0.09f, SPLASH, 7f, 0, false);
             if (p.alive) {
                 v.shadow.transform.setToTranslation(x, gy + 0.02f, z);
                 frame.add(v.shadow);
@@ -924,6 +935,8 @@ public final class Scene3D implements Disposable {
         models.dispose();
         trees.dispose();
         assets.dispose();
+        if (ground3d != null) ground3d.dispose();
+        if (water != null) water.dispose();
         if (terrainModel != null) terrainModel.dispose();
     }
 }

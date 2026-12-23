@@ -93,6 +93,16 @@ public final class Screenshots extends ApplicationAdapter {
                 break;
             }
             case 3: scene.setCameraOverride(GameMap.W * T / 2f, GameMap.H * T / 2f, 44f); break;     // vue d'ensemble
+            case 7: {                                                                                // eau de près
+                int wx = GameMap.W / 2, wy = GameMap.H / 2, d = 9999;
+                for (int y = 2; y < GameMap.H - 2; y++)
+                    for (int x = 2; x < GameMap.W / 2; x++) {
+                        int e = Math.abs(x - GameMap.W / 2) + Math.abs(y - GameMap.H / 2 - 5);
+                        if (m.at(x, y) == GameMap.SHALLOW && e < d) { d = e; wx = x; wy = y; }
+                    }
+                scene.setCameraOverride((wx + 0.5f) * T, (wy + 0.5f) * T, 11f);
+                break;
+            }
             case 6: {                                                                                // arbres de près
                 int bx = 0, by = 0, most = -1;
                 for (int y = 4; y < GameMap.H - 4; y++)
@@ -123,7 +133,7 @@ public final class Screenshots extends ApplicationAdapter {
         save(new File(out, m.id + "_" + shot + ".png"));
         shot++;
         if (mapIdx > 0 && shot == 4) shot = 6; // visée et tutoriel : première carte seulement
-        if (shot > 6) nextMap();
+        if (shot > 7) nextMap();
     }
 
     private void save(File f) {
