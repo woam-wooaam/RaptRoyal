@@ -25,6 +25,7 @@ public final class RaptGame implements ApplicationListener {
     @Override
     public void create() {
         scene = new Scene3D(session, lock);
+        scene.viewDist = Scene3D.VIEW_DISTS[Math.max(0, Math.min(Scene3D.VIEW_DISTS.length - 1, platform.cameraView()))];
         scene.create();
         hud = new Hud(session, lock, scene, platform);
         if (platform.soundOn()) {

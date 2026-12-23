@@ -50,8 +50,9 @@ public final class Scene3D implements Disposable {
     static final float T = GameMap.T;
     /** Hauteur des personnages, en cases. */
     static final float CHAR_H = 1.25f;
-    /** Recul de la caméra en jeu, en cases. */
-    static final float VIEW_DIST = 16f;
+    /** Reculs de caméra proposés dans le menu, en cases : proche, moyenne, large. */
+    public static final float[] VIEW_DISTS = {11.5f, 13.5f, 16f};
+    public float viewDist = VIEW_DISTS[0];
 
     /** Reçoit chaque effet de combat (utilisé pour les sons). */
     public interface FxListener {
@@ -111,7 +112,7 @@ public final class Scene3D implements Disposable {
     private final Array<ModelInstance> late = new Array<>(false, 128);
     private int poolUsed;
     private float time;
-    private float camX = -1, camY, camDist = VIEW_DIST;
+    private float camX = -1, camY, camDist = VIEW_DISTS[0];
     private Float overrideX, overrideY;
     private float overrideDist = -1;
     private final Vector3 tmp = new Vector3();
@@ -558,7 +559,7 @@ public final class Scene3D implements Disposable {
             // Légère avance dans la direction du regard : on voit ce qui arrive
             tx = me.rx + (float) Math.cos(me.angle) * 24f;
             ty = me.ry + (float) Math.sin(me.angle) * 24f;
-            camDist = VIEW_DIST;
+            camDist = viewDist;
         } else {
             tx = GameMap.W * T / 2;
             ty = GameMap.H * T / 2;

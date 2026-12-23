@@ -34,6 +34,7 @@ import fr.raptroyal.net.Net;
 public class MainActivity extends Activity {
     static final int BG_TOP = 0xFF2B1B5A, BG_BOTTOM = 0xFF0E2A4F, GOLD = 0xFFFFC94A, CARD = 0xCC1A1238,
             RED = 0xFFE8453C, BLUE = 0xFF3D7FE6, GREEN = 0xFF43A047, INK = 0xFF1E1236;
+    static final String[] CAMERA = {"proche", "moyenne", "large"};
     static final String[] DIFFICULTY = {"Facile", "Normal", "Difficile"};
 
     private SharedPreferences prefs;
@@ -114,6 +115,14 @@ public class MainActivity extends Activity {
         });
         small.addView(sound[0]);
         left.addView(small);
+        final TextView[] camera = new TextView[1];
+        camera[0] = smallButton("Caméra : " + CAMERA[prefs.getInt("camera", 0) % CAMERA.length], v -> {
+            int next = (prefs.getInt("camera", 0) + 1) % CAMERA.length;
+            prefs.edit().putInt("camera", next).apply();
+            camera[0].setText("Caméra : " + CAMERA[next]);
+        });
+        ((LinearLayout.LayoutParams) camera[0].getLayoutParams()).gravity = Gravity.CENTER_HORIZONTAL;
+        left.addView(camera[0]);
         TextView ver = label("Version " + BuildConfig.VERSION_NAME, 12, 0xFF9E95C7);
         ver.setPadding(0, px(6), 0, 0);
         left.addView(ver);

@@ -9,6 +9,11 @@ public interface Platform {
 
     void markTutorialSeen();
 
+    /** Distance de caméra choisie : 0 proche, 1 moyenne, 2 large. */
+    default int cameraView() {
+        return 0;
+    }
+
     default boolean soundOn() {
         return true;
     }
