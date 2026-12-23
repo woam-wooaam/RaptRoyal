@@ -406,8 +406,9 @@ public final class World {
                 if (gt != p.team && !map.gateBroken[gt]) {
                     hitGate(gt, c == PlayerClass.OUVRIER ? 45 : c.damage / 2 + 4);
                     emit(new Fx(Fx.GATE, gt, p.id, (tx + 0.5f) * GameMap.T, (ty + 0.5f) * GameMap.T, 0, -1));
-                } else if (gt == p.team && c == PlayerClass.OUVRIER && map.gateHp[gt] < GameMap.GATE_MAX_HP) {
-                    repairGate(gt, 14);
+                } else if (gt == p.team && c == PlayerClass.OUVRIER && map.gateHp[gt] < GameMap.GATE_TOP_HP) {
+                    // Réparer est rapide, renforcer une porte intacte l'est moins
+                    repairGate(gt, map.gateHp[gt] < GameMap.GATE_MAX_HP ? 14 : 10);
                     emit(new Fx(Fx.GATE, gt, p.id, (tx + 0.5f) * GameMap.T, (ty + 0.5f) * GameMap.T, 0, 1));
                 }
             } else if (t == GameMap.ORE && c == PlayerClass.OUVRIER && !p.ore) {
@@ -452,12 +453,15 @@ public final class World {
     }
 
     private void repairGate(int team, int amount) {
-        int before = map.gateHp[team];
-        map.gateHp[team] = Math.min(GameMap.GATE_MAX_HP, before + amount);
+        int level = map.gateReinforcement(team);
+        map.gateHp[team] = Math.min(GameMap.GATE_TOP_HP, map.gateHp[team] + amount);
+        String gate = "La porte " + (team == 0 ? "rouge" : "bleue");
         if (map.gateBroken[team] && map.gateHp[team] >= GameMap.GATE_MAX_HP) {
             map.gateBroken[team] = false;
-            event("La porte " + (team == 0 ? "rouge" : "bleue") + " est reconstruite");
+            event(gate + " est reconstruite");
         }
+        int now = map.gateReinforcement(team);
+        if (now > level) event(gate + (now == 1 ? " est ferrée !" : " est blindée !"));
     }
 
     private boolean damage(Player e, float amount, Player src) {
@@ -577,8 +581,10 @@ public final class World {
             int tx = (int) Math.floor(nx / GameMap.T), ty = (int) Math.floor(ny / GameMap.T);
             if (!dead && (map.blocksShot(tx, ty, pr.team) || map.height(tx, ty) > pr.z)) {
                 int gt = GameMap.gateTeam(map.at(tx, ty));
-                if (gt >= 0 && gt != pr.team && pr.type != Projectile.HEAL)
+                if (gt >= 0 && gt != pr.team && pr.type != Projectile.HEAL) {
                     hitGate(gt, pr.type == Projectile.FIREBALL ? pr.damage + 10 : pr.damage);
+                    emit(new Fx(Fx.GATE, gt, pr.owner, (tx + 0.5f) * GameMap.T, (ty + 0.5f) * GameMap.T, 0, -1));
+                }
                 dead = true;
             }
             if (!dead) {

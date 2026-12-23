@@ -32,7 +32,7 @@ final class Models implements Disposable {
 
     final Model[] king = new Model[2];
     final Model[] standRing = new Model[2];
-    final Model shadow, ring, beam, line, sector, slash, cube, disc, fireball, heal, blast, gateWood, rubble, throne,
+    final Model shadow, ring, beam, line, sector, slash, cube, disc, fireball, heal, blast, rubble, throne,
             pedestal, armorPlate, rail;
 
     private final ModelBuilder mb = new ModelBuilder();
@@ -57,7 +57,6 @@ final class Models implements Disposable {
         fireball = emissive(new Color(0xFF7A1AFF), b -> SphereShapeBuilder.build(b, 0.42f, 0.42f, 0.42f, 10, 8));
         heal = emissive(new Color(0x69F0AEFF), b -> SphereShapeBuilder.build(b, 0.32f, 0.32f, 0.32f, 10, 8));
         blast = blended(new Color(0xFF9A2AFF), 0.55f, b -> SphereShapeBuilder.build(b, 1f, 1f, 1f, 16, 12));
-        gateWood = gate();
         rubble = rubbleModel();
         throne = throneModel();
         pedestal = single(new Color(0x9C8C7AFF), b -> {
@@ -172,23 +171,6 @@ final class Models implements Disposable {
         return mb.end();
     }
 
-    private Model gate() {
-        mb.begin();
-        MeshPartBuilder b = mb.part("gate", GL20.GL_TRIANGLES, ATTR, new Material("gate"));
-        b.setColor(WOOD);
-        at(b, 0, 0.75f, 0);
-        BoxShapeBuilder.build(b, 0.45f, 1.5f, 1f);
-        b.setColor(new Color(0x4A4A52FF));
-        at(b, 0, 0.4f, 0);
-        BoxShapeBuilder.build(b, 0.52f, 0.1f, 1f);
-        at(b, 0, 1.15f, 0);
-        BoxShapeBuilder.build(b, 0.52f, 0.1f, 1f);
-        b.setColor(GOLD);
-        at(b, 0.24f, 0.78f, 0.3f);
-        SphereShapeBuilder.build(b, 0.08f, 0.08f, 0.08f, 6, 4);
-        return mb.end();
-    }
-
     private Model rubbleModel() {
         mb.begin();
         MeshPartBuilder b = mb.part("rubble", GL20.GL_TRIANGLES, ATTR, new Material("rubble"));
@@ -227,7 +209,7 @@ final class Models implements Disposable {
     public void dispose() {
         for (Model x : king) x.dispose();
         for (Model x : standRing) x.dispose();
-        Model[] all = {shadow, ring, beam, line, sector, slash, cube, disc, fireball, heal, blast, gateWood, rubble,
+        Model[] all = {shadow, ring, beam, line, sector, slash, cube, disc, fireball, heal, blast, rubble,
                 throne, pedestal, armorPlate, rail};
         for (Model x : all) x.dispose();
     }

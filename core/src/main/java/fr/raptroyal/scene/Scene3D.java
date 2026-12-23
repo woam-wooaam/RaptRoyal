@@ -91,6 +91,7 @@ public final class Scene3D implements Disposable {
     private Environment env;
     private Models models;
     private Trees trees;
+    private GateModels gateModels;
     private Furniture furniture;
     private Assets assets;
     private Particles particles;
@@ -119,8 +120,12 @@ public final class Scene3D implements Disposable {
     private final Plane ground = new Plane(new Vector3(0, 1, 0), 0);
 
     private static final class GateView {
-        int team;
-        ModelInstance wood, rubble;
+        int team, variant, state = -2;
+        float x, y, z, yaw, shake;
+        int lastHp;
+        /** Porte dans son état actuel (null = en ruine). */
+        ModelInstance wood;
+        ModelInstance rubble;
     }
 
     private static final class StandView {
@@ -172,6 +177,7 @@ public final class Scene3D implements Disposable {
         cam.far = 220f;
         models = new Models();
         trees = new Trees();
+        gateModels = new GateModels();
         furniture = new Furniture();
         assets = new Assets();
         particles = new Particles(models.cube, models.disc);
@@ -325,8 +331,11 @@ public final class Scene3D implements Disposable {
                     GateView g = new GateView();
                     g.team = GameMap.gateTeam(t);
                     boolean vertical = m.at(x, y - 1) == t || m.at(x, y + 1) == t;
-                    g.wood = new ModelInstance(models.gateWood);
-                    g.wood.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, vertical ? 0 : 90);
+                    g.variant = x + y;
+                    g.x = bx;
+                    g.y = by;
+                    g.z = bz;
+                    g.yaw = vertical ? 0 : 90;
                     g.rubble = new ModelInstance(models.rubble);
                     g.rubble.transform.setToTranslation(bx, by, bz).rotate(Vector3.Y, h % 360);
                     gateViews.add(g);
@@ -515,15 +524,7 @@ public final class Scene3D implements Disposable {
                 sv.anim.update(dt);
                 frame.add(sv.figure);
             }
-            for (GateView g : gateViews) {
-                if (m.gateBroken[g.team]) {
-                    frame.add(g.rubble);
-                } else {
-                    float hp = m.gateHp[g.team] / (float) GameMap.GATE_MAX_HP;
-                    g.wood.materials.get(0).set(ColorAttribute.createDiffuse(0.5f + 0.5f * hp, 0.45f + 0.55f * hp, 0.45f + 0.55f * hp, 1f));
-                    frame.add(g.wood);
-                }
-            }
+            drawGates(m, dt);
             drawKings(w);
             drawCharacters(w, dt);
             drawGuides(w);
@@ -545,6 +546,29 @@ public final class Scene3D implements Disposable {
         batch.begin(cam);
         batch.render(late, env);
         batch.end();
+    }
+
+    /** Portes : modèle selon l'usure ou le renfort, secousse à chaque coup, éclats au changement d'état. */
+    private void drawGates(GameMap m, float dt) {
+        for (GateView g : gateViews) {
+            int state = GateModels.state(m, g.team);
+            if (state != g.state) {
+                boolean first = g.state == -2, better = state >= 0 && m.gateHp[g.team] > g.lastHp;
+                g.state = state;
+                g.wood = state < 0 ? null : new ModelInstance(gateModels.get(state, g.variant));
+                if (!first) {
+                    if (better) particles.burst(g.x, g.y + 1f, g.z, 10, state >= GateModels.DAMAGE ? STEELC : GOLDC, 2.4f, 0.6f, 0.1f, 5f);
+                    else particles.burst(g.x, g.y + 0.8f, g.z, state < 0 ? 22 : 12, WOODC, 3.4f, 0.8f, 0.2f, 9f);
+                }
+            }
+            g.lastHp = m.gateHp[g.team];
+            g.shake = Math.max(0, g.shake - dt * 4f);
+            if (m.gateBroken[g.team]) frame.add(g.rubble);
+            if (g.wood == null) continue;
+            float wob = MathUtils.sin(time * 55f + g.variant) * g.shake;
+            g.wood.transform.setToTranslation(g.x, g.y, g.z).rotate(Vector3.Y, g.yaw).rotate(Vector3.Z, wob * 4f);
+            frame.add(g.wood);
+        }
     }
 
     private void placeCamera(World w, float dt) {
@@ -604,6 +628,7 @@ public final class Scene3D implements Disposable {
         }
     }
 
+    private static final Color STEELC = new Color(0.78f, 0.86f, 0.95f, 1f);
     private static final Color SPLASH = new Color(0.85f, 0.97f, 1f, 1f);
     private static final Color SPARK = new Color(1f, 0.95f, 0.6f, 1f), DUST = new Color(0.85f, 0.8f, 0.7f, 0.8f),
             HEALC = new Color(0.4f, 1f, 0.6f, 1f), WOODC = new Color(0.55f, 0.36f, 0.18f, 1f),
@@ -654,7 +679,8 @@ public final class Scene3D implements Disposable {
                     particles.burst(x, y + 0.4f, z, 14, SMOKE, 2.2f, 0.7f, 0.22f, 1f);
                     break;
                 case Fx.GATE:
-                    particles.burst(x, y + 0.8f, z, 8, f.v > 0 ? GOLDC : WOODC, 2.8f, 0.5f, 0.12f, 9f);
+                    particles.burst(x, y + 0.8f, z, 8, f.v > 0 ? GOLDC : m.gateReinforcement(f.team & 1) > 0 ? STEELC : WOODC, 2.8f, 0.5f, 0.12f, 9f);
+                    if (f.v < 0) for (GateView g : gateViews) if (g.team == f.team) g.shake = 1f;
                     break;
                 case Fx.MINE:
                     particles.burst(x, y + 0.5f, z, 7, f.v >= 4 ? GOLDC : STONEC, 2.6f, 0.5f, 0.1f, 9f);
@@ -964,6 +990,7 @@ public final class Scene3D implements Disposable {
         batch.dispose();
         models.dispose();
         trees.dispose();
+        gateModels.dispose();
         furniture.dispose();
         assets.dispose();
         if (ground3d != null) ground3d.dispose();

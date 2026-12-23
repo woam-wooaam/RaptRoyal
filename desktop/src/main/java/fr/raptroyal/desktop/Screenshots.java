@@ -130,6 +130,17 @@ public final class Screenshots extends ApplicationAdapter {
             if (shot == 6) scene.setCameraOverride(17 * T, 9 * T, 13f);
             if (shot == 7) scene.setCameraOverride(8 * T, 26 * T, 15f);
         }
+        if (shot == 8) { // états de la porte : un par carte, le joueur local devant
+            int[] hp = {330, 100, 800, 1200, 400};
+            m.gateHp[0] = hp[mapIdx];
+            m.gateBroken[0] = mapIdx == 4;
+            Player me = w.byId(session.localId());
+            me.alive = true;
+            me.hp = me.cls.maxHp;
+            me.x = m.gateX[0] - 2.5f * T;
+            me.y = m.gateY[0] + 2.2f * T;
+            scene.setCameraOverride(m.gateX[0], m.gateY[0], 9f);
+        }
         // Simulation en direct entre deux images (les captures montrent des animations en cours)
         for (int i = 0; i < 2; i++) session.update(1 / 60f);
         scene.render(1 / 30f);
@@ -139,7 +150,7 @@ public final class Screenshots extends ApplicationAdapter {
         save(new File(out, m.id + "_" + shot + ".png"));
         shot++;
         if (mapIdx > 0 && shot == 4) shot = 6; // visée et tutoriel : première carte seulement
-        if (shot > 7) nextMap();
+        if (shot > 8) nextMap();
     }
 
     private void save(File f) {

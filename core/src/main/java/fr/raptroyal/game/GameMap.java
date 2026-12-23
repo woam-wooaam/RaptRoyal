@@ -20,6 +20,8 @@ public final class GameMap {
     public static final byte GRASS = 0, WALL = 1, WATER = 2, TREE = 3, GATE_RED = 4, GATE_BLUE = 5,
             FLOOR_RED = 6, FLOOR_BLUE = 7, BRIDGE = 8, ORE = 9, SHALLOW = 10, SLOPE = 11, FURNITURE = 12;
     public static final int GATE_MAX_HP = 600;
+    /** Solidité d'une porte entièrement renforcée, et seuils des deux niveaux de renfort. */
+    public static final int GATE_TOP_HP = 1200, GATE_IRON_HP = 750, GATE_STEEL_HP = 1000;
     /** Cartes fournies avec le jeu (fichiers maps/<id>.txt). */
     public static final String[] BUILT_IN = {"vallee", "lac", "collines", "forteresses", "citadelle"};
 
@@ -331,6 +333,12 @@ public final class GameMap {
             case GATE_BLUE: return !gateBroken[1] && team != 1;
             default: return false;
         }
+    }
+
+    /** Niveau de renfort de la porte : 0 bois, 1 ferrée, 2 blindée. */
+    public int gateReinforcement(int team) {
+        if (gateBroken[team]) return 0;
+        return gateHp[team] >= GATE_STEEL_HP ? 2 : gateHp[team] >= GATE_IRON_HP ? 1 : 0;
     }
 
     /** Navigation des bots : les portes comptent comme franchissables (les bots les cassent). */
