@@ -306,6 +306,9 @@ public final class Scene3D implements Disposable {
                 if (t == GameMap.TREE) {
                     placeModel(trees.tree(m.id, h), bx, by, bz, h % 360, 0.92f + (h % 5) * 0.05f);
                     fading.add(statics.get(statics.size() - 1));
+                    ModelInstance shade = new ModelInstance(models.shadow);
+                    shade.transform.setToTranslation(bx + 0.12f, by + 0.015f, bz + 0.1f).scale(2.1f, 1f, 1.9f);
+                    statics.add(shade);
                 } else if (t == GameMap.ORE) {
                     placeEnv("resource_stone", bx, by, bz, h % 360, 2.6f);
                     placeEnv("rock_single_B", bx + 0.35f, by, bz - 0.25f, h % 180, 2f);

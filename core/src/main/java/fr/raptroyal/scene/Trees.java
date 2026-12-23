@@ -202,18 +202,23 @@ final class Trees implements Disposable {
     private Model mushrooms(int seed) {
         begin(seed);
         Color foot = new Color(0xF2E6CEFF), cap = new Color(0xC7683AFF), capTop = new Color(0xEFA25FFF);
-        float[][] at = {{0, 0, 1f}, {0.2f, 0.1f, 0.7f}, {-0.14f, 0.16f, 0.55f}};
+        float[][] at = {{0, 0, 1.25f}, {0.27f, 0.05f, 0.85f}, {0.44f, -0.12f, 0.6f}, {0.12f, 0.3f, 0.5f}};
         for (float[] p : at) {
             float s = p[2];
             tube(p[0], 0, p[1], p[0], 0.17f * s, p[1], 0.055f * s, 0.045f * s, foot, foot);
             blob(p[0], 0.19f * s, p[1], 0.15f * s, 0.09f * s, 0.15f * s, 0.03f, cap, capTop, 10, 7);
+            for (int i = 0; i < 4; i++) { // pastilles claires sur le chapeau
+                float a = MathUtils.PI2 * i / 4 + r(0, 0.8f), d = (i == 0 ? 0.02f : 0.085f) * s;
+                blob(p[0] + MathUtils.cos(a) * d, (i == 0 ? 0.278f : 0.262f) * s, p[1] + MathUtils.sin(a) * d,
+                        0.026f * s, 0.012f * s, 0.026f * s, 0, foot, Color.WHITE, 6, 4);
+            }
         }
         return mb.end();
     }
 
     private Model grassTuft(int seed) {
         begin(seed);
-        Color dark = new Color(0x4C9A3CFF), light = new Color(0xB4E36CFF);
+        Color dark = new Color(0x7CCB4EFF), light = new Color(0xE6FF9AFF);
         for (int i = 0; i < 11; i++) {
             float a = r(0, MathUtils.PI2), d = r(0, 0.2f), x = MathUtils.cos(a) * d, z = MathUtils.sin(a) * d;
             float h = r(0.16f, 0.32f), lean = r(0.05f, 0.14f);
