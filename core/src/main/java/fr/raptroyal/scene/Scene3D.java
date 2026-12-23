@@ -90,6 +90,7 @@ public final class Scene3D implements Disposable {
     private Environment env;
     private Models models;
     private Trees trees;
+    private Furniture furniture;
     private Assets assets;
     private Particles particles;
     private Terrain ground3d;
@@ -170,6 +171,7 @@ public final class Scene3D implements Disposable {
         cam.far = 220f;
         models = new Models();
         trees = new Trees();
+        furniture = new Furniture();
         assets = new Assets();
         particles = new Particles(models.cube, models.disc);
         for (Assets.CharDef d : Assets.CHARS) assets.character(d.file); // préchargement
@@ -341,6 +343,7 @@ public final class Scene3D implements Disposable {
                 }
             }
         castles(m);
+        furnish(m);
         frameMountains();
         for (HatStand st : m.stands) {
             float gy = groundY(m, st.x, st.y);
@@ -407,15 +410,15 @@ public final class Scene3D implements Disposable {
             if (x1 < 0) continue;
             String tower = team == 0 ? "building_tower_B_red" : "building_tower_B_blue";
             String small = team == 0 ? "building_tower_A_red" : "building_tower_A_blue";
-            float base = m.height(x0, y0) * Terrain.LEVEL;
             int[][] corners = {{x0 - 1, y0 - 1}, {x1 + 1, y0 - 1}, {x0 - 1, y1 + 1}, {x1 + 1, y1 + 1}};
             for (int[] c : corners) {
-                placeEnv(tower, c[0] + 0.5f, base, c[1] + 0.5f, 0, 1.3f);
+                placeEnv(tower, c[0] + 0.5f, m.height(c[0], c[1]) * Terrain.LEVEL, c[1] + 0.5f, 0, 1.3f);
                 fading.add(statics.get(statics.size() - 1));
             }
             int gx0 = GameMap.W, gy0 = GameMap.H, gx1 = -1, gy1 = -1;
             for (int[] g : m.gateTiles)
                 if (g[2] == team) { gx0 = Math.min(gx0, g[0]); gy0 = Math.min(gy0, g[1]); gx1 = Math.max(gx1, g[0]); gy1 = Math.max(gy1, g[1]); }
+            float base = gx1 >= 0 ? m.height(gx0, gy0) * Terrain.LEVEL : 0;
             if (gx1 >= 0) {
                 if (gx0 == gx1) {
                     placeEnv(small, gx0 + 0.5f, base, gy0 - 0.5f, 0, 1.1f);
@@ -430,7 +433,7 @@ public final class Scene3D implements Disposable {
                 }
             }
             String[] props = {"barrel", "crate_A_big", "weaponrack", "bucket_arrows", "sack", "barrel"};
-            int placed = 0;
+            int placed = m.furniture.isEmpty() ? 0 : 10; // déjà meublé par la carte
             for (int y = y0; y <= y1 && placed < 10; y++)
                 for (int x = x0; x <= x1 && placed < 10; x++) {
                     if (m.at(x, y) != floor) continue;
@@ -442,6 +445,23 @@ public final class Scene3D implements Disposable {
                     placeEnv(props[h % props.length], x + 0.5f, m.height(x, y) * Terrain.LEVEL, y + 0.5f, h % 360, 2.4f);
                     placed++;
                 }
+        }
+    }
+
+    /** Meubles de la carte, dos au mur le plus proche. */
+    private void furnish(GameMap m) {
+        for (int[] f : m.furniture) {
+            int x = f[0], y = f[1], team = x < GameMap.W / 2 ? 0 : 1, h = hash(x, y);
+            float by = m.height(x, y) * Terrain.LEVEL, yaw = 0;
+            if (f[2] != 't' && f[2] != 'n') {
+                if (m.at(x, y - 1) == GameMap.WALL) yaw = 0;
+                else if (m.at(x, y + 1) == GameMap.WALL) yaw = 180;
+                else if (m.at(x - 1, y) == GameMap.WALL) yaw = 90;
+                else if (m.at(x + 1, y) == GameMap.WALL) yaw = 270;
+            }
+            Model model = furniture.get((char) f[2], team, h);
+            if (model != null) placeModel(model, x + 0.5f, by, y + 0.5f, yaw, 1f);
+            else placeEnv(h % 3 == 0 ? "crate_A_big" : "barrel", x + 0.5f, by, y + 0.5f, h % 360, 3f);
         }
     }
 
@@ -943,6 +963,7 @@ public final class Scene3D implements Disposable {
         batch.dispose();
         models.dispose();
         trees.dispose();
+        furniture.dispose();
         assets.dispose();
         if (ground3d != null) ground3d.dispose();
         if (water != null) water.dispose();

@@ -282,6 +282,7 @@ public class MainActivity extends Activity {
             case GameMap.GATE_RED: return RED;
             case GameMap.GATE_BLUE: return BLUE;
             case GameMap.SLOPE: return 0xFFC9B27A;
+            case GameMap.FURNITURE: return 0xFF8D5A2B;
             default: {
                 int g = Math.min(255, 0xC0 + h * 20);
                 return 0xFF000000 | ((0x6A + h * 18) << 16) | (g << 8) | (0x48 + h * 10);

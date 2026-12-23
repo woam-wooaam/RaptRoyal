@@ -169,6 +169,16 @@ def water():
     return (np.stack([ch[0], g, ch[1]], 2) * 255).astype(np.uint8)
 
 
+def carpet():
+    """Tapis clair (teinté par équipe) : losanges tissés et liserés."""
+    yy, xx = np.mgrid[0:S, 0:S]; c = S // 4
+    d = np.abs((xx % c) - c / 2) + np.abs((yy % c) - c / 2)
+    img = np.full((S, S), 205, np.float32)
+    img[d < c * 0.40] = 235; img[(d > c * 0.40) & (d < c * 0.46)] = 150; img[d < c * 0.16] = 165; img[d < c * 0.08] = 250
+    img += 9 * np.sin(xx * np.pi / 2) * np.sin(yy * np.pi / 4) + 14 * (noise(8) - 0.5)
+    return np.repeat(np.clip(cv2.GaussianBlur(img, (3, 3), 0), 0, 255)[..., None], 3, 2).astype(np.uint8)
+
+
 def fringe():
     """Bordure d'herbe retombante (transparente en bas), raccordable en largeur."""
     h = 128; img = np.zeros((h, S, 4), np.uint8)
@@ -190,6 +200,7 @@ if __name__ == '__main__':
     for k, v in tex.items(): cv2.imwrite(f'{OUT}/{k}.jpg', v[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 88])
     cv2.imwrite(f'{OUT}/water.png', water()[..., ::-1])
     f = fringe(); cv2.imwrite(f'{OUT}/fringe.png', f[..., [2, 1, 0, 3]])
+    cv2.imwrite(f'{OUT}/carpet.jpg', carpet(), [cv2.IMWRITE_JPEG_QUALITY, 88])
     row = [cv2.resize(np.tile(v, (2, 2, 1)), (320, 320), interpolation=cv2.INTER_AREA) for v in tex.values()]
     a = f[..., 3:] / 255; fr = (f[..., :3] * a + 255 * (1 - a)).astype(np.uint8)
     last = np.full((320, 320, 3), 255, np.uint8); last[:80] = cv2.resize(fr, (320, 80)); last[90:320, :230] = cv2.resize(water(), (230, 230))

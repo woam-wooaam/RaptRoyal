@@ -18,16 +18,22 @@ public final class GameMap {
     public static final int T = 32;          // taille d'une case (unités monde)
     public static final int W = 64, H = 36;  // toutes les cartes ont cette taille
     public static final byte GRASS = 0, WALL = 1, WATER = 2, TREE = 3, GATE_RED = 4, GATE_BLUE = 5,
-            FLOOR_RED = 6, FLOOR_BLUE = 7, BRIDGE = 8, ORE = 9, SHALLOW = 10, SLOPE = 11;
+            FLOOR_RED = 6, FLOOR_BLUE = 7, BRIDGE = 8, ORE = 9, SHALLOW = 10, SLOPE = 11, FURNITURE = 12;
     public static final int GATE_MAX_HP = 600;
     /** Cartes fournies avec le jeu (fichiers maps/<id>.txt). */
-    public static final String[] BUILT_IN = {"vallee", "lac", "collines", "forteresses"};
+    public static final String[] BUILT_IN = {"vallee", "lac", "collines", "forteresses", "citadelle"};
 
     public final String id, name, description, source;
     public final byte[] tiles = new byte[W * H];
     public final byte[] heights = new byte[W * H];
     /** Direction de montée des pentes : 0 aucune, 1 +x, 2 -x, 3 +y, 4 -y. */
     public final byte[] slopeDir = new byte[W * H];
+    /** Cloison intérieure (basse, sans créneaux) : le type de case reste WALL. */
+    public final boolean[] inner = new boolean[W * H];
+    /** Tapis aux couleurs du château. */
+    public final boolean[] carpet = new boolean[W * H];
+    /** Meubles : {x, y, caractère du fichier}. */
+    public final List<int[]> furniture = new ArrayList<>();
     public final int[] gateHp = {GATE_MAX_HP, GATE_MAX_HP};
     /** Porte détruite : reste ouverte tant qu'elle n'est pas réparée à 100 %. */
     public final boolean[] gateBroken = new boolean[2];
@@ -79,6 +85,8 @@ public final class GameMap {
      * Caractères : . herbe, # mur, ~ eau profonde, , eau peu profonde, T arbre, * minerai, = pont,
      * / pente, r/b sol de château, ]/[ porte rouge/bleue, @/&amp; trône rouge/bleu,
      * K/k roi rouge/bleu, P/p apparition rouge/bleue, G A M S O / g a m s o chapeaux
+     * i cloison, q tapis, meubles : t table, l bibliothèque, f cheminée, c coffre, d lit, v tonneau,
+     * e râtelier, n chandelier,
      * (Guerrier, Archer, Mage, Soigneur, Ouvrier) rouges/bleus.
      */
     public static GameMap parse(String id, String text) {
@@ -105,6 +113,10 @@ public final class GameMap {
                 switch (c) {
                     case '.': t = GRASS; break;
                     case '#': t = WALL; break;
+                    case 'i': t = WALL; m.inner[y * W + x] = true; break;
+                    case 'q': t = floorOf(x); m.carpet[y * W + x] = true; break;
+                    case 't': case 'l': case 'f': case 'c': case 'd': case 'v': case 'e': case 'n':
+                        t = FURNITURE; m.furniture.add(new int[]{x, y, c}); break;
                     case '~': t = WATER; break;
                     case ',': t = SHALLOW; break;
                     case 'T': t = TREE; break;
@@ -169,7 +181,26 @@ public final class GameMap {
         }
     }
 
+    /** Sol du château de cette moitié de carte. */
+    private static byte floorOf(int x) {
+        return x < W / 2 ? FLOOR_RED : FLOOR_BLUE;
+    }
+
+    /** Pente à l'intérieur d'un château : dessinée comme un escalier. */
+    public boolean stairs(int x, int y) {
+        if (at(x, y) != SLOPE) return false;
+        return isFloor(at(x - 1, y)) || isFloor(at(x + 1, y)) || isFloor(at(x, y - 1)) || isFloor(at(x, y + 1));
+    }
+
+    private static boolean isFloor(byte t) {
+        return t == FLOOR_RED || t == FLOOR_BLUE;
+    }
+
     private void computeSlopes() {
+        for (int t = 0; t < 2; t++) { // le tapis passe aussi sous le roi
+            int kx = tileOf(kingHomeX[t]), ky = tileOf(kingHomeY[t]);
+            if (carpet[ky * W + kx - 1] && carpet[ky * W + kx + 1]) carpet[ky * W + kx] = true;
+        }
         int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++) {
@@ -285,7 +316,7 @@ public final class GameMap {
     public boolean solidFor(int tx, int ty, int team) {
         byte t = at(tx, ty);
         switch (t) {
-            case WALL: case WATER: case TREE: case ORE: return true;
+            case WALL: case WATER: case TREE: case ORE: case FURNITURE: return true;
             case GATE_RED: return !gateBroken[0] && team != 0;
             case GATE_BLUE: return !gateBroken[1] && team != 1;
             default: return false;
@@ -305,7 +336,7 @@ public final class GameMap {
     /** Navigation des bots : les portes comptent comme franchissables (les bots les cassent). */
     public boolean passableNav(int tx, int ty) {
         byte t = at(tx, ty);
-        return t != WALL && t != WATER && t != TREE && t != ORE;
+        return t != WALL && t != WATER && t != TREE && t != ORE && t != FURNITURE;
     }
 
     /** Facteur de vitesse du sol : eau peu profonde et pentes ralentissent. */
