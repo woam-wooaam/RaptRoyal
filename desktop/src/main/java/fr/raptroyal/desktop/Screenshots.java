@@ -93,6 +93,18 @@ public final class Screenshots extends ApplicationAdapter {
                 break;
             }
             case 3: scene.setCameraOverride(GameMap.W * T / 2f, GameMap.H * T / 2f, 44f); break;     // vue d'ensemble
+            case 6: {                                                                                // arbres de près
+                int bx = 0, by = 0, most = -1;
+                for (int y = 4; y < GameMap.H - 4; y++)
+                    for (int x = 16; x < GameMap.W / 2; x++) {
+                        int n = 0;
+                        for (int dy = -3; dy <= 3; dy++)
+                            for (int dx = -4; dx <= 4; dx++) if (m.at(x + dx, y + dy) == GameMap.TREE) n++;
+                        if (n > most) { most = n; bx = x; by = y; }
+                    }
+                scene.setCameraOverride((bx + 0.5f) * T, (by + 0.5f) * T, 9f);
+                break;
+            }
             default:
                 scene.clearCameraOverride();
                 if (mapIdx == 0) {                                                                    // visée + tutoriel
@@ -110,8 +122,8 @@ public final class Screenshots extends ApplicationAdapter {
         frames = 0;
         save(new File(out, m.id + "_" + shot + ".png"));
         shot++;
-        int last = mapIdx == 0 ? 5 : 3;
-        if (shot > last) nextMap();
+        if (mapIdx > 0 && shot == 4) shot = 6; // visée et tutoriel : première carte seulement
+        if (shot > 6) nextMap();
     }
 
     private void save(File f) {

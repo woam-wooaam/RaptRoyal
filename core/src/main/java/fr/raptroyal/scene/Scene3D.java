@@ -89,6 +89,7 @@ public final class Scene3D implements Disposable {
     private ModelBatch batch;
     private Environment env;
     private Models models;
+    private Trees trees;
     private Assets assets;
     private Particles particles;
     private Model terrainModel;
@@ -165,6 +166,7 @@ public final class Scene3D implements Disposable {
         cam.near = 0.5f;
         cam.far = 220f;
         models = new Models();
+        trees = new Trees();
         assets = new Assets();
         particles = new Particles(models.cube, models.disc);
         for (Assets.CharDef d : Assets.CHARS) assets.character(d.file); // préchargement
@@ -256,7 +258,11 @@ public final class Scene3D implements Disposable {
     }
 
     private void placeEnv(String name, float x, float y, float z, float yaw, float scale) {
-        ModelInstance mi = new ModelInstance(assets.env(name));
+        placeModel(assets.env(name), x, y, z, yaw, scale);
+    }
+
+    private void placeModel(Model model, float x, float y, float z, float yaw, float scale) {
+        ModelInstance mi = new ModelInstance(model);
         mi.transform.setToTranslation(x, y, z).rotate(Vector3.Y, yaw).scale(scale, scale, scale);
         statics.add(mi);
     }
@@ -292,15 +298,17 @@ public final class Scene3D implements Disposable {
         fading.clear();
         gateViews.clear();
         standViews.clear();
-        String[] trees = {"tree_single_A", "tree_single_B", "trees_A_small", "trees_B_small"};
         for (int y = 0; y < GameMap.H; y++)
             for (int x = 0; x < GameMap.W; x++) {
                 byte t = m.at(x, y);
                 float bx = x + 0.5f, bz = y + 0.5f, by = m.height(x, y) * Terrain.LEVEL;
                 int h = hash(x, y);
                 if (t == GameMap.TREE) {
-                    placeEnv(trees[h % trees.length], bx, by, bz, h % 360, 1.2f + (h % 5) * 0.06f);
+                    placeModel(trees.tree(m.id, h), bx, by, bz, h % 360, 0.92f + (h % 5) * 0.05f);
                     fading.add(statics.get(statics.size() - 1));
+                    ModelInstance shade = new ModelInstance(models.shadow);
+                    shade.transform.setToTranslation(bx + 0.12f, by + 0.015f, bz + 0.1f).scale(2.1f, 1f, 1.9f);
+                    statics.add(shade);
                 } else if (t == GameMap.ORE) {
                     placeEnv("resource_stone", bx, by, bz, h % 360, 2.6f);
                     placeEnv("rock_single_B", bx + 0.35f, by, bz - 0.25f, h % 180, 2f);
@@ -319,6 +327,9 @@ public final class Scene3D implements Disposable {
                     placeEnv("waterplant_A", bx, by - Terrain.SHALLOW_D, bz, h % 360, 2.2f);
                 } else if (t == GameMap.GRASS && h % 37 == 0) {
                     placeEnv(h % 2 == 0 ? "rock_single_A" : "rock_single_C", bx, by, bz, h % 360, 1.6f);
+                } else if (t == GameMap.GRASS && h % 9 == 0) {
+                    // Buissons, fleurs, champignons et herbes : décor seulement, sans collision
+                    placeModel(trees.plant(h / 9), bx + ((h >> 4) % 5 - 2) * 0.1f, by, bz + ((h >> 7) % 5 - 2) * 0.1f, h % 360, 1f);
                 } else if (t == GameMap.BRIDGE) {
                     rails(m, x, y, by);
                 }
@@ -911,6 +922,7 @@ public final class Scene3D implements Disposable {
     public void dispose() {
         batch.dispose();
         models.dispose();
+        trees.dispose();
         assets.dispose();
         if (terrainModel != null) terrainModel.dispose();
     }
