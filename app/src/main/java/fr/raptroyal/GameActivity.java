@@ -81,6 +81,11 @@ public class GameActivity extends AndroidApplication {
             }
 
             @Override
+            public int cameraView() {
+                return prefs.getInt("camera", 0);
+            }
+
+            @Override
             public boolean soundOn() {
                 return prefs.getBoolean("sound", true);
             }
