@@ -101,7 +101,7 @@ core/     Moteur partagé
   scene/  Rendu 3D libGDX : terrain, modèles, caméra
 app/      Android : menus, activité de jeu libGDX, interface tactile, mises à jour
 desktop/  Version ordinateur qui produit des captures d'écran du rendu (CI)
-tools/    Tests JVM, générateurs de cartes et de sons (tous originaux)
+tools/    Tests JVM, générateurs de cartes, de textures et de sons (tous originaux)
 ```
 
 Chaque push sur une branche autre que `main` lance le workflow *Aperçu* : il compile un APK de test et publie des captures du rendu 3D de chaque carte sur la branche `screenshots`.
