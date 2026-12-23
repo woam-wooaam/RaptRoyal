@@ -104,7 +104,7 @@ final class GateModels implements Disposable {
         begin();
         Random r = new Random(100 + variant * 17L);
         // Sort de chaque planche : 0 entière, 1 fendue, 2 cassée en haut, 3 trouée au milieu, 4 arrachée
-        int[][] fate = {{0, 0, 0, 0, 0}, {1, 0, 1, 0, 1}, {1, 2, 1, 3, 0}, {2, 4, 1, 3, 2}, {4, 2, 4, 4, 3}};
+        int[][] fate = {{0, 0, 0, 0, 0}, {1, 0, 1, 0, 1}, {1, 2, 1, 2, 1}, {2, 4, 1, 4, 2}, {4, 2, 4, 4, 2}};
         for (int i = 0; i < BOARDS; i++) {
             int slot = variant == 0 ? i : BOARDS - 1 - i;
             float z = boardZ(i), w = 0.185f, tilt = stage >= 2 ? (r.nextFloat() - 0.5f) * 3f * stage : 0;
@@ -114,9 +114,16 @@ final class GateModels implements Disposable {
                     box(c, 0, H / 2, z, 0.3f, H, w);
                     break;
                 case 1:
-                    box(c, 0, H / 2, z, 0.3f, H, w, tilt * 0.4f, 0);
-                    crack(1.25f - r.nextFloat() * 0.3f, z, r);
+                {
+                    // Haut éclaté et planche déjetée : l'usure se voit aussi d'en haut
+                    float h = H - 0.1f - 0.09f * stage - r.nextFloat() * 0.1f, lean = (i % 2 == 0 ? 1 : -1) * 3.5f * stage;
+                    box(c, 0, h / 2, z, 0.3f, h, w, tilt * 0.4f, lean);
+                    float ox = -(float) Math.sin(Math.toRadians(lean)) * h / 2;
+                    box(INSIDE, ox + 0.04f, h + 0.01f, z, 0.17f, 0.05f, w * 0.7f, 0, lean);
+                    box(CRACK, ox - 0.07f, h + 0.012f, z + 0.02f, 0.1f, 0.05f, 0.04f, 0, lean);
+                    crack(1.15f - r.nextFloat() * 0.3f, z, r);
                     break;
+                }
                 case 2: {
                     float h = 0.75f + r.nextFloat() * 0.25f - stage * 0.06f;
                     box(c, 0, h / 2, z, 0.3f, h, w, tilt, 0);
@@ -185,7 +192,15 @@ final class GateModels implements Disposable {
         }
         if (level == 1) studs(0.215f, GOLD, 0.08f);
         // Traverse supérieure : le renfort se voit aussi d'en haut
-        box(level == 1 ? STEEL_DARK : STEEL, 0, H + 0.04f, 0, 0.44f, 0.1f, 1f);
+        if (level == 1) {
+            for (int i = -1; i <= 1; i++) { // étriers d'acier à cheval sur les planches
+                box(STEEL, 0, H + 0.03f, i * 0.34f, 0.46f, 0.09f, 0.15f);
+                m.setToTranslation(0, H + 0.09f, i * 0.34f);
+                b.setVertexTransform(m);
+                b.setColor(GOLD);
+                SphereShapeBuilder.build(b, 0.13f, 0.09f, 0.13f, 8, 5);
+            }
+        } else box(STEEL, 0, H + 0.04f, 0, 0.44f, 0.1f, 1f);
         if (level == 2)
             for (int i = 0; i < 3; i++) {
                 m.setToTranslation(0, H + 0.21f, (i - 1) * 0.33f);

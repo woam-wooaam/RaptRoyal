@@ -323,7 +323,10 @@ public final class Hud extends InputAdapter implements Disposable {
     private boolean gateLabel(GameMap m, Player me, int team) {
         if (me == null || World.dist(me.x, me.y, m.gateX[team], m.gateY[team]) > 7 * GameMap.T) return false;
         scene.project(m, m.gateX[team], m.gateY[team], 2.3f, tmp);
-        return tmp.z <= 1 && tmp.x > 0 && tmp.x < w && tmp.y > 0 && tmp.y < h;
+        boolean seen = tmp.z <= 1 && tmp.x > 0 && tmp.x < w && tmp.y > 0 && tmp.y < h + 40 * u;
+        // Jamais caché sous le score et le bandeau d'objectif
+        if (Math.abs(tmp.x - w / 2) < 230 * u) tmp.y = Math.min(tmp.y, h - 142 * u);
+        return seen;
     }
 
     // --- étiquettes accrochées au monde : barres de vie, noms, dégâts, socles de classe
