@@ -41,7 +41,7 @@ final class Furniture implements Disposable {
     }
 
     private Model build(char kind, int team, int variant) {
-        if ("tlfcdn".indexOf(kind) < 0) return null;
+        if ("tlfcden".indexOf(kind) < 0) return null;
         mb.begin();
         b = mb.part("meuble", GL20.GL_TRIANGLES, Models.ATTR, new Material("meuble"));
         switch (kind) {
@@ -50,6 +50,7 @@ final class Furniture implements Disposable {
             case 'f': fireplace(); break;
             case 'c': chest(); break;
             case 'd': bed(team); break;
+            case 'e': weapons(team); break;
             default: candelabra(); break;
         }
         return mb.end();
@@ -191,6 +192,30 @@ final class Furniture implements Disposable {
         box(Models.TEAM[team], 0, 0.37f, 0.14f, 0.79f, 0.1f, 0.64f);
         box(LINEN, 0, 0.385f, -0.15f, 0.795f, 0.1f, 0.1f);
         for (int i = -1; i <= 1; i += 2) ball(GOLD, i * 0.38f, 0.84f, -0.46f, 0.12f, 0.12f, 0.12f);
+    }
+
+    /** Râtelier : lances, épées et bouclier aux couleurs du château. */
+    private void weapons(int team) {
+        Color steel = new Color(0xDDE4EAFF);
+        for (int i = -1; i <= 1; i += 2) box(OAK_DARK, i * 0.44f, 0.55f, -0.26f, 0.08f, 1.1f, 0.12f);
+        box(OAK, 0, 0.3f, -0.24f, 0.92f, 0.08f, 0.16f);
+        box(OAK, 0, 0.9f, -0.24f, 0.92f, 0.08f, 0.12f);
+        for (int i = 0; i < 2; i++) { // lances
+            float x = -0.32f + i * 0.64f;
+            box(OAK_LIGHT, x, 0.72f, -0.14f, 0.045f, 1.36f, 0.045f);
+            m.setToTranslation(x, 1.5f, -0.14f);
+            b.setVertexTransform(m);
+            b.setColor(steel);
+            ConeShapeBuilder.build(b, 0.12f, 0.26f, 0.07f, 6);
+        }
+        for (int i = -1; i <= 1; i += 2) { // épées
+            box(steel, i * 0.17f, 0.62f, -0.13f, 0.07f, 0.66f, 0.03f);
+            box(GOLD, i * 0.17f, 0.97f, -0.13f, 0.2f, 0.05f, 0.06f);
+            box(OAK_DARK, i * 0.17f, 1.07f, -0.13f, 0.05f, 0.16f, 0.05f);
+        }
+        ball(steel, 0, 0.5f, -0.09f, 0.46f, 0.46f, 0.08f); // bouclier
+        ball(Models.TEAM[team], 0, 0.5f, -0.07f, 0.38f, 0.38f, 0.09f);
+        ball(GOLD, 0, 0.5f, -0.03f, 0.13f, 0.13f, 0.08f);
     }
 
     private void candelabra() {

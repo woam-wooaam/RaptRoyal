@@ -187,8 +187,8 @@ final class Terrain implements Disposable {
             quad(x, c[0], y, x * s, y * s, k[0], x + 1, c[1], y, (x + 1) * s, y * s, k[1],
                     x + 1, c[3], y + 1, (x + 1) * s, (y + 1) * s, k[2], x, c[2], y + 1, x * s, (y + 1) * s, k[3], 0, 1, 0);
         }
-        if (inner && current == PLANKS) { // cloison : lisse en bois sur le dessus
-            tint.set(0.92f, 0.84f, 0.8f, 1f);
+        if (inner && current == FLOOR) { // cloison : couronnement de pierre claire
+            tint.set(0.93f, 0.9f, 0.96f, 1f);
             box(x, c[0], y, x + 1, c[0] + 0.07f, y + 1);
         }
         if (t == GameMap.WALL && !inner && current == STONE) {

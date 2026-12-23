@@ -461,7 +461,6 @@ public final class Scene3D implements Disposable {
             }
             Model model = furniture.get((char) f[2], team, h);
             if (model != null) placeModel(model, x + 0.5f, by, y + 0.5f, yaw, 1f);
-            else if (f[2] == 'e') placeEnv("weaponrack", x + 0.5f, by, y + 0.5f, yaw, 3f);
             else placeEnv(h % 3 == 0 ? "crate_A_big" : "barrel", x + 0.5f, by, y + 0.5f, h % 360, 3f);
         }
     }

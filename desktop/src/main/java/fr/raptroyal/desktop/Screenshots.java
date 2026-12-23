@@ -127,7 +127,7 @@ public final class Screenshots extends ApplicationAdapter {
         if (m.id.equals("citadelle")) { // salles du grand château
             if (shot == 1) scene.setCameraOverride(6 * T, 17.5f * T, 15f);
             if (shot == 2) scene.setCameraOverride(21 * T, 17.5f * T, 15f);
-            if (shot == 6) scene.setCameraOverride(12.5f * T, 9 * T, 12f);
+            if (shot == 6) scene.setCameraOverride(17 * T, 9 * T, 13f);
             if (shot == 7) scene.setCameraOverride(8 * T, 26 * T, 15f);
         }
         // Simulation en direct entre deux images (les captures montrent des animations en cours)
