@@ -144,9 +144,9 @@ final class GateModels implements Disposable {
         }
         float sag = new float[]{0, 0, 2, -7, 13}[stage] * (variant == 0 ? 1 : -1);
         box(IRON, 0, 0.4f, 0, 0.37f, 0.11f, stage == 4 ? 0.7f : 1f, sag * 0.4f, 0);
-        if (stage < 4) box(IRON, 0, 1.15f, 0, 0.37f, 0.11f, 1f, sag, 0);
+        if (stage < 4) box(IRON, 0, stage == 0 ? 1.15f : 0.86f, 0, 0.36f, 0.11f, 1f, sag, 0);
         else box(IRON, 0.08f, 0.85f, 0.12f, 0.12f, 0.1f, 0.62f, 34 * (variant == 0 ? 1 : -1), 0);
-        if (stage < 3) studs(0.19f, GOLD, 0.06f);
+        if (stage == 0) studs(0.19f, GOLD, 0.06f);
         for (int k = 0; k < stage * 2; k++) { // éclats de bois au pied de la porte
             float side = k % 2 == 0 ? 1 : -1;
             m.setToTranslation(side * (0.32f + r.nextFloat() * 0.3f), 0.04f, r.nextFloat() - 0.5f).rotate(0, 1, 0, r.nextInt(180));
