@@ -194,10 +194,74 @@ def forteresses():
     return m
 
 
+def citadelle():
+    """Grand château à trois niveaux : on monte d'est en ouest, du hall d'entrée à la salle du trône."""
+    m = Map("La Citadelle", "Deux grands châteaux à trois niveaux : neuf salles meublées, escaliers et salle du trône.")
+    levels = [(17, 25, 0), (9, 16, 1), (1, 8, 2)]          # x0, x1, hauteur
+    for x0, x1, h in levels:
+        m.rect(x0, 4, x1, 31, 'r', h)
+        for y in (4, 31):
+            m.rect(x0, y, x1, y, '#', h)                    # remparts nord et sud
+        for y in (12, 23):
+            m.rect(x0, y, x1, y, 'i', h)                    # cloisons entre les salles
+    m.rect(1, 4, 1, 31, '#', 2)
+    m.rect(25, 4, 25, 31, '#', 0)
+    m.rect(16, 5, 16, 30, 'i', 1)                           # garde-corps de l'étage
+    m.rect(8, 5, 8, 30, 'i', 2)
+    for x, y in [(20, 12), (21, 12), (12, 12), (13, 12), (4, 12), (5, 12),
+                 (20, 23), (21, 23), (12, 23), (13, 23), (4, 23), (5, 23)]:
+        m.tile(x, y, 'r')                                   # portes
+    for y in (16, 17, 18, 19):
+        m.tile(25, y, ']', 0)
+        m.tile(16, y, '/', 0)                               # grand escalier
+    for y in (8, 9, 26, 27):
+        m.tile(16, y, '/', 0)                               # escaliers de service
+        m.tile(8, y, '/', 1)
+    for y in (15, 16, 19, 20):
+        m.tile(8, y, '/', 1)                                # double escalier du trône
+    for x in list(range(17, 25)) + list(range(9, 16)):
+        for y in (17, 18):
+            m.tile(x, y, 'q')                               # tapis d'honneur
+    for x in range(3, 8):
+        for y in range(16, 20):
+            m.tile(x, y, 'q')
+    m.tile(3, 18, '@')
+    m.tile(5, 18, 'K')
+    for c, (x, y) in zip('GAMSO', [(19, 8), (22, 8), (11, 8), (11, 27), (19, 27)]):
+        m.tile(x, y, c)
+    for x, y in [(10, 14), (14, 14), (10, 21), (14, 21), (12, 16), (12, 19)]:
+        m.tile(x, y, 'P')
+    furniture = {
+        'e': [(18, 5), (20, 5), (22, 5), (24, 5)],                               # armurerie
+        'v': [(24, 11), (17, 11), (17, 30), (18, 30), (24, 24), (15, 24), (24, 25)],
+        'f': [(22, 30), (12, 30), (4, 5)],                                       # forge, infirmerie, chambre
+        'l': [(9, 5), (10, 5), (12, 5), (13, 5), (14, 5), (15, 5), (14, 8), (14, 9)],   # bibliothèque
+        't': [(11, 14), (12, 14), (13, 14), (11, 21), (12, 21), (13, 21), (22, 27), (23, 27), (6, 7)],
+        'd': [(9, 30), (10, 30), (14, 30), (15, 30), (2, 5), (6, 5)],            # lits
+        'c': [(2, 30), (3, 30), (4, 30), (5, 30), (6, 30), (2, 28), (6, 28), (2, 10), (4, 27)],   # trésor
+        'n': [(2, 14), (7, 14), (2, 21), (7, 21), (18, 14), (23, 14), (18, 21), (23, 21), (9, 13), (15, 13), (9, 22), (15, 22)],
+    }
+    for c, spots in furniture.items():
+        for x, y in spots:
+            m.tile(x, y, c)
+    m.ellipse(31.5, 17.5, 2.6, 3.6, ',', 0)                 # bassin central
+    for x0, x1, y0, y1, ys in [(28, 31, 1, 5, 6), (28, 31, 30, 34, 29)]:
+        m.rect(x0, y0, x1, y1, '.', 1)                      # deux buttes
+        for x in (29, 30):
+            m.tile(x, ys, '/', 0)
+    for x, y in [(27, 9), (30, 10), (27, 26), (30, 25), (28, 13), (28, 22), (4, 2), (9, 2), (15, 2), (21, 2),
+                 (6, 33), (12, 33), (18, 33), (23, 33)]:
+        m.tile(x, y, 'T')
+    for x, y in [(31, 3), (31, 32), (27, 5), (27, 30)]:
+        m.tile(x, y, '*')
+    m.finish()
+    return m
+
+
 if __name__ == '__main__':
     out = os.path.join(os.path.dirname(__file__), '..', '..', 'core', 'src', 'main', 'resources', 'maps')
     os.makedirs(out, exist_ok=True)
-    for fid, fn in [('vallee', vallee), ('lac', lac), ('collines', collines), ('forteresses', forteresses)]:
+    for fid, fn in [('vallee', vallee), ('lac', lac), ('collines', collines), ('forteresses', forteresses), ('citadelle', citadelle)]:
         with open(os.path.join(out, fid + '.txt'), 'w', encoding='utf-8') as f:
             f.write(fn().text())
         print('écrit', fid)

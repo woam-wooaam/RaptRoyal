@@ -17,7 +17,7 @@ Le jeu, son nom, ses règles, ses cartes, son interface et le Roi Patate sont or
 
 ## Cartes et relief
 
-Quatre cartes, au choix dans le menu (l'hôte LAN impose la sienne aux joueurs qui rejoignent) :
+Cinq cartes, au choix dans le menu (l'hôte LAN impose la sienne aux joueurs qui rejoignent) :
 
 | Carte | Particularités |
 |---|---|
@@ -25,6 +25,7 @@ Quatre cartes, au choix dans le menu (l'hôte LAN impose la sienne aux joueurs q
 | Le Grand Lac | Lac central traversé par une chaussée, étangs |
 | Les Collines | Relief en escalier, colline centrale à 2 niveaux |
 | Les Forteresses | Châteaux perchés, douves et pont-levis, longues rampes |
+| La Citadelle | Grands châteaux à trois niveaux : neuf salles meublées, escaliers, salle du trône |
 
 - On ne grimpe pas une falaise : il faut passer par les **pentes**.
 - Tirer depuis les hauteurs porte plus loin (+15 % par niveau), et le relief arrête les tirs venus d'en bas.

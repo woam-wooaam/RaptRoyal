@@ -507,6 +507,7 @@ public final class Hud extends InputAdapter implements Disposable {
             case GameMap.GATE_RED: return new Color(0x8E2323FF);
             case GameMap.GATE_BLUE: return new Color(0x23468EFF);
             case GameMap.SLOPE: return new Color(0xC9B27AFF);
+            case GameMap.FURNITURE: return new Color(0x8D5A2BFF);
             default: {
                 float hh = m.height(x, y) * 0.07f;
                 return new Color(0.45f + hh, 0.75f + hh, 0.3f + hh * 0.5f, 1f);

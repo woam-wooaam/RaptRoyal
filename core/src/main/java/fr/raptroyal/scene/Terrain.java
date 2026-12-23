@@ -28,15 +28,15 @@ final class Terrain implements Disposable {
     static final float LEVEL = 1.0f;
     /** Profondeurs sous le niveau de la case : fond profond, fond peu profond, surface de l'eau. */
     static final float WATER_D = 0.7f, SHALLOW_D = 0.24f, SURFACE_D = 0.1f;
-    static final float WALL_H = 1.5f, MERLON = 0.32f;
+    static final float WALL_H = 1.5f, INNER_H = 0.85f, MERLON = 0.32f;
     private static final int ROWS_PER_PART = 6; // limite de sommets par morceau de maillage
     private static final long ATTR = Usage.Position | Usage.Normal | Usage.ColorPacked | Usage.TextureCoordinates;
 
-    private static final int GRASS = 0, PATH = 1, CLIFF = 2, STONE = 3, FLOOR = 4, PLANKS = 5, SAND = 6, FRINGE = 7;
+    private static final int GRASS = 0, PATH = 1, CLIFF = 2, STONE = 3, FLOOR = 4, PLANKS = 5, SAND = 6, FRINGE = 7, CARPET = 8;
     private static final String[] FILES = {"grass.jpg", "path.jpg", "cliff.jpg", "stone.jpg", "floor.jpg", "planks.jpg",
-            "sand.jpg", "fringe.png"};
+            "sand.jpg", "fringe.png", "carpet.jpg"};
     /** Répétitions de la texture par case. */
-    private static final float[] SCALE = {1 / 4f, 1 / 4f, 1 / 3f, 1 / 2f, 1 / 3f, 1 / 3f, 1 / 4f, 1 / 3f};
+    private static final float[] SCALE = {1 / 4f, 1 / 4f, 1 / 3f, 1 / 2f, 1 / 3f, 1 / 3f, 1 / 4f, 1 / 3f, 1 / 2f};
     private static final int[][] EDGES = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}; // nord, est, sud, ouest
 
     private final Texture[] textures = new Texture[FILES.length];
@@ -78,7 +78,8 @@ final class Terrain implements Disposable {
             out[0] = out[1] = out[2] = out[3] = -1.5f;
             return;
         }
-        float h = m.height(x, y) * LEVEL + topOffset(m.at(x, y)), hi = h + LEVEL;
+        float off = m.inner[y * GameMap.W + x] ? INNER_H : topOffset(m.at(x, y));
+        float h = m.height(x, y) * LEVEL + off, hi = h + LEVEL;
         out[0] = out[1] = out[2] = out[3] = h;
         switch (m.slopeDir[y * GameMap.W + x]) {
             case 1: out[1] = out[3] = hi; break;   // monte vers +x
@@ -97,6 +98,7 @@ final class Terrain implements Disposable {
         switch (t) {
             case GameMap.WALL: return STONE;
             case GameMap.WATER: case GameMap.SHALLOW: return SAND;
+            case GameMap.FURNITURE: return FLOOR;
             case GameMap.FLOOR_RED: case GameMap.FLOOR_BLUE: case GameMap.GATE_RED: case GameMap.GATE_BLUE: return FLOOR;
             case GameMap.BRIDGE: return PLANKS;
             case GameMap.SLOPE: return PATH;
@@ -123,6 +125,7 @@ final class Terrain implements Disposable {
     /** Couleur d'un coin de case (cx, cy = croisement de la grille), à la hauteur h. */
     private Color cornerTint(int x, int y, int cx, int cy, float h, Color out) {
         byte t = m.at(x, y);
+        if (t == GameMap.FURNITURE) t = x < GameMap.W / 2 ? GameMap.FLOOR_RED : GameMap.FLOOR_BLUE;
         float k = 0.9f + 0.16f * (patches(cx, cy) - 0.5f);
         switch (t) {
             case GameMap.FLOOR_RED: case GameMap.GATE_RED: out.set(0.98f, 0.8f, 0.7f, 1f); break;
@@ -171,7 +174,10 @@ final class Terrain implements Disposable {
         float[] c = new float[4], o = new float[4];
         corners(m, x, y, c);
         int top = topTexture(t);
-        if (top == current) {
+        boolean stairs = m.stairs(x, y), inner = m.inner[y * GameMap.W + x];
+        if (stairs) steps(x, y);
+        else if (m.carpet[y * GameMap.W + x] && current == CARPET) carpet(x, y, c[0]);
+        if (top == current && !stairs) {
             float s = SCALE[top];
             Color[] k = {new Color(), new Color(), new Color(), new Color()};
             cornerTint(x, y, x, y, c[0], k[0]);
@@ -181,14 +187,18 @@ final class Terrain implements Disposable {
             quad(x, c[0], y, x * s, y * s, k[0], x + 1, c[1], y, (x + 1) * s, y * s, k[1],
                     x + 1, c[3], y + 1, (x + 1) * s, (y + 1) * s, k[2], x, c[2], y + 1, x * s, (y + 1) * s, k[3], 0, 1, 0);
         }
-        if (t == GameMap.WALL && current == STONE) {
+        if (inner && current == PLANKS) { // cloison : lisse en bois sur le dessus
+            tint.set(0.92f, 0.84f, 0.8f, 1f);
+            box(x, c[0], y, x + 1, c[0] + 0.07f, y + 1);
+        }
+        if (t == GameMap.WALL && !inner && current == STONE) {
             tint.set(1f, 1f, 1f, 1f);
             for (int k = 0; k < 4; k++) { // créneaux
                 float mx = x + ((k & 1) == 0 ? 0.08f : 0.58f), mz = y + ((k & 2) == 0 ? 0.08f : 0.58f);
                 box(mx, c[0], mz, mx + 0.34f, c[0] + MERLON, mz + 0.34f);
             }
         }
-        int side = t == GameMap.WALL ? STONE : t == GameMap.BRIDGE ? PLANKS : top == FLOOR ? STONE : top == SAND ? SAND : CLIFF;
+        int side = t == GameMap.WALL ? STONE : t == GameMap.BRIDGE ? PLANKS : top == FLOOR || stairs ? STONE : top == SAND ? SAND : CLIFF;
         for (int e = 0; e < 4; e++) {
             int nx = x + EDGES[e][0], ny = y + EDGES[e][1];
             corners(m, nx, ny, o);
@@ -208,6 +218,47 @@ final class Terrain implements Disposable {
                         x1, bot1, z1, w1, -bot1 * s, lo, EDGES[e][0], 0, EDGES[e][1]);
             }
             if (current == FRINGE && grassy(t)) fringe(x, y, nx, ny, e, c, a1, a2, b1, b2, x1, z1, x2, z2);
+        }
+    }
+
+    /** Escalier : cinq marches de pierre, avec tapis dans le prolongement de l'allée d'honneur. */
+    private void steps(int x, int y) {
+        int d = m.slopeDir[y * GameMap.W + x], count = 5;
+        boolean rug = (d <= 2) && (m.carpet[y * GameMap.W + x - 1] || m.carpet[y * GameMap.W + x + 1]);
+        if (current != STONE && !(rug && current == CARPET)) return;
+        float base = m.height(x, y) * LEVEL;
+        for (int i = 0; i < count; i++) {
+            float a = i / (float) count, e = (i + 1) / (float) count, top = base + LEVEL * (i + 0.8f) / count;
+            float x0 = x, x1 = x + 1, z0 = y, z1 = y + 1;
+            if (d == 1) { x0 = x + a; x1 = x + e; }
+            else if (d == 2) { x0 = x + 1 - e; x1 = x + 1 - a; }
+            else if (d == 3) { z0 = y + a; z1 = y + e; }
+            else { z0 = y + 1 - e; z1 = y + 1 - a; }
+            float k = 0.88f + 0.05f * i;
+            if (current == STONE) {
+                tint.set(k, k, k, 1f);
+                box(x0, base - 0.02f, z0, x1, top, z1);
+            } else {
+                rugTint(x);
+                box(x0 - 0.012f, top - LEVEL / count, z0, x1 + 0.012f, top + 0.015f, z1);
+            }
+        }
+    }
+
+    private void rugTint(int x) {
+        if (x < GameMap.W / 2) tint.set(0.95f, 0.26f, 0.24f, 1f);
+        else tint.set(0.26f, 0.5f, 1f, 1f);
+    }
+
+    private void carpet(int x, int y, float h) {
+        rugTint(x);
+        box(x, h, y, x + 1, h + 0.015f, y + 1);
+        for (int e = 0; e < 4; e++) { // galon doré sur les bords libres
+            int nx = x + EDGES[e][0], ny = y + EDGES[e][1];
+            if (m.carpet[ny * GameMap.W + nx] || m.stairs(nx, ny)) continue;
+            tint.set(1f, 0.82f, 0.3f, 1f);
+            float in = 0.09f, x0 = e == 1 ? x + 1 - in : x, x1 = e == 3 ? x + in : x + 1, z0 = e == 2 ? y + 1 - in : y, z1 = e == 0 ? y + in : y + 1;
+            box(x0, h, z0, x1, h + 0.024f, z1);
         }
     }
 
